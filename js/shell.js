@@ -161,6 +161,11 @@ function settingsMenu() {
           onclick: () => { setAccent(a.k); render(); }
         }))),
       (ACCENTS.find(a => a.k === currentAccent()) || ACCENTS[0]).label + ': the colour of buttons, links, the sidebar and the home banner.'),
+    S.league && S.teams && S.teams.length ? group('Your team',
+      h('select', { 'aria-label': 'Your team', onchange: e => { setMyTeam(+e.target.value); settingsOpen = false; render(); } },
+        S.teams.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => h('option', { value: t.rosterId, selected: t.rosterId === S.myRosterId }, t.name + (t.owner && t.owner !== t.name ? ' · ' + t.owner : '')))),
+      LS.get('me', null) ? 'Every page reads from this team. Opening another league finds the same Sleeper account there.'
+        : 'Pick yours: the league was opened by its ID, so the app could not tell which team you are.') : null,
     S.league && isDynasty() ? group('Player values',
       segmented([{ k: 'fc', label: 'FantasyCalc' }, { k: 'blend', label: 'Blend' }], valueSource(), v => { LS.set('valsrc', v); settingsOpen = false; reloadSameLeague(); }),
       valueSource() === 'blend'
@@ -307,6 +312,18 @@ function watchViewport() {
       if (now !== _wasNarrow) { _wasNarrow = now; if (S.league) render(); }
     }, 220);
   });
+}
+/** Make a team "you": every page's default, and the Sleeper account carried into other leagues. */
+function setMyTeam(rid) {
+  const t = S.teamById[rid]; if (!t) return;
+  S.myRosterId = rid;
+  if (t.ownerId) LS.set('me', String(t.ownerId));
+  RosterUI.team = rid; TradeUI.a = rid; TradeUI.aOut = []; TradeUI.result = null; FinderUI.team = rid; FinderUI.results = null;
+  if (typeof LineupUI !== 'undefined') LineupUI.team = rid;
+  if (typeof H2HUI !== 'undefined') { H2HUI.a = rid; H2HUI.res = null; }
+  if (typeof ScoutUI !== 'undefined') ScoutUI.team = rid;
+  if (typeof MyLgUI !== 'undefined') MyLgUI.data = null;
+  if (typeof HistUI !== 'undefined') HistUI.who = null;
 }
 /** Load the same league again from the network caches, for a setting that changes how it is built. */
 async function reloadSameLeague() {
