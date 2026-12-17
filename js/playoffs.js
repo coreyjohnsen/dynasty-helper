@@ -284,11 +284,13 @@ function setDraftRule(v) {
   if (S.teams && S.teams.length) { buildTeams(); computeStrength(); }
   if (S.phase !== 'offseason') autoSeasonOdds();
 }
-/** The rookie draft that comes next: this season's if it has not been held, otherwise next season's. */
+/** The rookie draft that comes next: this season's if it has not been held, otherwise next season's. Decided
+ *  exactly the way buildTeams decides which picks still exist (any finished draft that season, a startup included,
+ *  uses up that season's picks), so the order and the picks it is matched with are always the same draft. */
 function upcomingDraftSeason() {
-  const y = +S.season;
-  const held = S.drafts.some(d => String(d.season) === String(y) && d.status === 'complete' && d.type !== 'snake_startup' && !((d.settings || {}).rounds > 8));
-  return S.phase === 'offseason' || held ? y + 1 : y;
+  const y = rookieSeasonForNow();
+  const held = S.drafts.some(d => String(d.season) === String(y) && d.status === 'complete');
+  return held ? y + 1 : y;
 }
 /** This season's regular-season head-to-head, as [a|b] -> { w, l, t }, from the weeks already played. */
 function seasonH2H() {
@@ -604,9 +606,10 @@ function draftOrderCard() {
       ? h('span.tag', { style: { color: 'var(--good-text)', borderColor: 'var(--good-text)' }, title: 'No result still to come can move this slot' }, 'Locked')
       : h('span.tiny.muted', { title: 'Still depends on games to come' }, 'open') },
     { k: 'T', h: 'Slot earned by', sort: r => r.T.name, f: r => isNarrow() ? teamLine(r.T, 24) : teamCell(r.T) },
-    { k: 'rec', prio: 2, h: 'Record', sort: r => r.T.wins + 0.5 * r.T.ties, f: r => r.rec },
-    { k: 'pf', prio: 2, h: 'Points for', num: true, sort: r => r.T.fpts, f: r => fmt(r.T.fpts, 1) },
-    { k: 'fin', prio: 2, h: 'Playoffs', sortable: false, f: r => h('span.tiny', r.finish, r.why ? h('div.tiny.muted', r.why) : null) },
+    // the numbers the order is built from stay in view in the Default view too; a phone still drops them
+    { k: 'rec', prio: 2, keepSimple: true, h: 'Record', sort: r => r.T.wins + 0.5 * r.T.ties, f: r => r.rec },
+    { k: 'pf', prio: 2, keepSimple: true, h: 'Points for', num: true, sort: r => r.T.fpts, f: r => fmt(r.T.fpts, 1) },
+    { k: 'fin', prio: 2, keepSimple: true, h: 'Playoffs', sortable: false, f: r => h('span.tiny', r.finish, r.why ? h('div.tiny.muted', r.why) : null) },
     { k: 'own', h: 'Owned by', sort: r => r.owner ? r.owner.name : '', f: r => !r.owner ? h('span.muted', 'nobody') : r.owner.rosterId === r.T.rosterId ? h('span.tiny.muted', 'own pick') : h('b.tiny', r.owner.name) },
     { k: 'val', prio: 2, h: 'Value', num: true, sort: r => r.asset ? r.asset.value : 0, f: r => r.asset ? kfmt(r.asset.value) : '—' }
   ];
