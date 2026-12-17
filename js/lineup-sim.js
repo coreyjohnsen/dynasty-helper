@@ -103,7 +103,7 @@ function ssWholePercents(shares) {
  *  Returns null when there is nothing to play for: a finished week, or no opponent on the schedule. */
 function ssWeekOdds(T, wk, plan) {
   const live = wk === S.liveWeek;
-  if (!live && wk <= S.lastWeek) return null;
+  if (!live && wk <= S.lastPlayed) return null;
   const game = (schedule()[wk - 1] || []).find(g => g.indexOf(T.rosterId) >= 0);
   if (!game) return null;
   const opp = S.teamById[game[0] === T.rosterId ? game[1] : game[0]];

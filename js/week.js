@@ -2,10 +2,7 @@
 /* ================= 13. THIS WEEK ================= */
 const WeekUI = { week: null, open: null, prob: null };
 
-function currentWeek() {
-  if (S.liveWeek) return S.liveWeek;
-  return clamp(S.lastWeek + 1, 1, S.regEnd);
-}
+function currentWeek() { return nextWeek(); }
 
 /** A franchise's name, shortened to its abbreviation when the card is too
  *  narrow to carry the whole thing without cutting it in half anyway. */
@@ -33,30 +30,36 @@ function matchupSide(l, T, colour) {
 
 function viewWeek() {
   const wrap = h('div.grid');
-  const weeks = []; for (let w = 1; w <= S.regEnd; w++) weeks.push(w);
+  const weeks = weekChoices();
   if (WeekUI.week === null || !weeks.includes(WeekUI.week)) WeekUI.week = currentWeek();
   const wk = WeekUI.week;
   const live = wk === S.liveWeek;
-  const done = weekFinished(wk) && wk <= S.lastWeek;
+  const done = weekFinished(wk) && wk <= S.lastPlayed;
   const games = liveMatchups(wk);
 
   // the scores feed carries kickoff times and live quarters; fetch it once per
   // week the user actually looks at, then redraw
   S.weekScores = S.weekScores || {};
   S._wsAsked = S._wsAsked || {};
-  if (!S.weekScores[wk] && !S._wsAsked[wk] && wk <= S.regEnd) {
+  if (!S.weekScores[wk] && !S._wsAsked[wk] && wk <= (S.poEnd || S.regEnd)) {
     S._wsAsked[wk] = true;
     ensureWeekScores(wk).then(got => { if (got) render(); });
   }
 
-  wrap.appendChild(card('Week ' + wk + (live ? ' (in progress)' : done ? ' (final)' : ' (not started)'),
+  if (S.phase === 'offseason') {
+    wrap.appendChild(card('The season is over', 'every week below is final',
+      h('div.tiny.sec', { style: { lineHeight: 1.55 } },
+        'Nothing is being played. Pick any week to look back at it. When Sleeper starts next season\'s league, load it to plan the new year.',
+        S.nextLeague ? h('div', { style: { marginTop: '8px' } }, h('button.btn.pri.sm', { onclick: () => openNextLeague() }, 'Open ' + S.nextLeague.name + ' (' + S.nextLeague.season + ') →')) : null)));
+  }
+  wrap.appendChild(card(weekName(wk) + (live ? ' (in progress)' : done ? ' (final)' : ' (not started)'),
     S.nflSched
       ? 'points from finished games are counted as scored; everyone whose game has not ended is counted at their projection'
       : 'the NFL game schedule could not be loaded, so every played week is treated as final',
     h('div.row', { style: { gap: '14px' } },
       h('label.fld', 'Week', h('select', { onchange: e => { WeekUI.week = +e.target.value; WeekUI.open = null; render(); } },
         weeks.map(w => h('option', { value: w, selected: w === wk },
-          'Week ' + w + (w === S.liveWeek ? ' (live)' : w <= S.lastWeek ? ' (final)' : ''))))),
+          weekName(w) + (w === S.liveWeek ? ' (live)' : w <= S.lastPlayed ? ' (final)' : ''))))),
       h('span', { style: { flex: 1 } }),
       live ? h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, '● live') : null,
       h('button.btn.sm', {
@@ -68,7 +71,11 @@ function viewWeek() {
       }, '↻ Recheck'))));
 
   if (!games.length) {
-    wrap.appendChild(card(null, null, h('div.empty', 'No matchups scheduled for week ' + wk + '.')));
+    wrap.appendChild(card(null, null, h('div.empty', wk > S.regEnd
+      ? 'Sleeper has not drawn the matchups for week ' + wk + ' yet. The next round is set once the one before it is decided.'
+      : 'No matchups scheduled for week ' + wk + '.')));
+    const br0 = bracketCard({ title: 'Playoff bracket' });
+    if (br0) wrap.appendChild(br0);
     return wrap;
   }
 
@@ -77,7 +84,9 @@ function viewWeek() {
 
   /* ---- the biggest game of the week ---- */
   const sim = S.sim && S.sim.leverage && S.sim.leverage.some(x => x.week === wk) ? S.sim : null;
-  if (sim) {
+  if (S.phase === 'offseason') {
+    // nothing is left to be decided, so there is no biggest game to rank
+  } else if (sim) {
     /* The biggest game has to be a game that is still in the balance. A blowout
        already in progress has one empty branch, no measurable swing, and would
        otherwise sit at the top of the list saying nothing. */
@@ -92,7 +101,7 @@ function viewWeek() {
           h('b', { style: { fontSize: '16px' } }, g.a.team.name + '  v  ' + g.b.team.name),
           g.thin
             ? h('span.tag', { title: 'one side of this game barely happens in the simulation, so there is no measurable difference between the two outcomes' }, 'too lopsided to weigh')
-            : h('span.tag', { style: { borderColor: 'var(--critical)', color: 'var(--critical)' } }, pct(g.swing, 0) + ' of playoff odds on the line'),
+            : h('span.tag', { style: { borderColor: 'var(--critical)', color: 'var(--critical)' } }, pct(g.swing, 0) + (sim.leverage[0] && sim.leverage[0].bracket ? ' of title odds on the line' : ' of playoff odds on the line')),
           h('span', { style: { flex: 1 } }),
           pair ? h('span.tiny.muted', 'live ' + fmt(pair.a.total, 1) + ' – ' + fmt(pair.b.total, 1)) : null),
         h('div.grid.split2',
@@ -110,11 +119,20 @@ function viewWeek() {
         h('span.tiny.muted', 'runs in the background'))));
   }
 
+  /* ---- the bracket, when this is a playoff week ---- */
+  if (wk > S.regEnd) { const br = bracketCard({ title: 'Playoff bracket' }); if (br) wrap.appendChild(br); }
+
   /* ---- the matchups ---- */
   wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(330px,100%),1fr))' } },
     games.map(g => {
       const favA = g.pA >= g.pB;
+      const kind = wk > S.regEnd ? playoffGameOf(g.A.rosterId, wk) : null;
       const body = h('div', { style: { display: 'grid', gap: '10px' } },
+        kind ? h('div.row', { style: { justifyContent: 'center', gap: '6px' } },
+          kind.kind === 'bracket'
+            ? [h('span.tag', { style: { borderColor: 'var(--brand)', color: 'var(--brand)' } }, kind.game.p === 3 ? '3rd place game' : kind.game.p > 3 ? ord(kind.game.p) + ' place game' : poRoundOfWeek(wk) ? poRoundOfWeek(wk).round.name : 'Playoffs'),
+              kind.game.weeks.length > 1 ? h('span.tag', { title: 'The round is decided on both weeks added together' }, 'leg ' + (kind.game.weeks.indexOf(wk) + 1) + ' of ' + kind.game.weeks.length) : null]
+            : h('span.tag', 'Consolation')) : null,
         // one team on each side with the odds between them: the bar reads left
         // to right as "how much of this game belongs to the team on the left"
         h('div.mvs',
@@ -151,7 +169,8 @@ function viewWeek() {
     const opp = !g ? null : (g.A.rosterId === t.rosterId ? g.B : g.A);
     const p = !g ? null : (g.A.rosterId === t.rosterId ? g.pA : g.pB);
     return { t, l, opp, p };
-  });
+    // once the bracket is on, a team with no game is either resting on a bye or out, and its lineup is not a score
+  }).filter(r => wk <= S.regEnd || r.opp || (S.po && S.po.byes.includes(r.t.rosterId) && wk === S.poStart));
   wrap.appendChild(card('Everyone this week', null,
     table([
       { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },
@@ -183,6 +202,7 @@ function leverageWorld(g, which) {
     : { win: B, rows: [{ t: A, po: g.a.poLose, ti: g.a.tiLose, won: false }, { t: B, po: g.b.poWin, ti: g.b.tiWin, won: true }] };
   const runs = which === 0 ? (g.nA || 0) : (g.nB || 0);
   const total = (g.nA || 0) + (g.nB || 0);
+  const inBracket = g.week > S.regEnd;   // everyone left is already in, so a bracket game moves the title, not the playoffs
   const blank = wd.rows.some(r => r.po === null || r.po === undefined);
   return h('div', {
     style: { minWidth: 0, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: '9px 11px', background: 'var(--surface-1)', opacity: blank ? .72 : 1 }
@@ -194,9 +214,9 @@ function leverageWorld(g, which) {
     },
       h('span.tiny', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: r.won ? 640 : 500 } }, r.t.short),
       h('div.bar-track', { style: { width: isNarrow() ? '52px' : '74px', height: '8px' } },
-        h('div.bar-fill', { style: { width: (clamp(r.po, 0, 1) * 100) + '%', background: r.won ? 'var(--s1)' : 'var(--text-muted)' } })),
+        h('div.bar-fill', { style: { width: (clamp(inBracket ? r.ti : r.po, 0, 1) * 100) + '%', background: r.won ? 'var(--s1)' : 'var(--text-muted)' } })),
       h('span.mono.tiny', { style: { minWidth: '92px', textAlign: 'right' } },
-        h('b', pct(r.po, 0)), h('span.muted', ' playoffs · '), h('b', pct(r.ti, 1)), h('span.muted', ' title'))))));
+        inBracket ? null : [h('b', pct(r.po, 0)), h('span.muted', ' playoffs · ')], h('b', pct(r.ti, 1)), h('span.muted', ' title'))))));
 }
 
 

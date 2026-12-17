@@ -3,6 +3,9 @@
 const DraftUI = { id: null };
 function viewDraft() {
   const wrap = h('div.grid');
+  // the next rookie draft's order, once there is one to show
+  const dord = draftOrderCard();
+  if (dord) wrap.appendChild(dord);
   const drafts = S.drafts.slice().sort((a, b) => (b.season - a.season) || (b.start_time || 0) - (a.start_time || 0));
   if (!drafts.length) return wrap.appendChild(card('Drafts', null, h('div.empty', 'Sleeper reports no drafts for this league.'))), wrap;
   if (DraftUI.id === null || !drafts.find(d => d.draft_id === DraftUI.id)) DraftUI.id = drafts[0].draft_id;

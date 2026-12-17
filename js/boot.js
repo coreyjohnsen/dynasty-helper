@@ -17,6 +17,8 @@ async function boot(leagueId, onStep) {
     track('league-loaded', 'League loaded', true);
     shareApplyPending();
     render();
+    // a finished season may already have a successor league; if it does, the pages that mention it can link across
+    if (S.phase === 'offseason') findNextLeague().then(n => { if (n && ['home', 'week', 'sim'].includes(S.view)) render(); });
   } catch (e) {
     S.busy = false; console.error(e);
     if (onStep) onStep('', 0);

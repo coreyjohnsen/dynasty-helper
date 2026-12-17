@@ -42,12 +42,16 @@ function viewHome() {
   const wrap = h('div.grid', { style: { gap: '20px' } });
   const cfg = S.cfg;
   const me = S.teamById[S.myRosterId];
-  const wk = S.liveWeek || clamp(S.lastWeek + 1, 1, S.regEnd);
   const fmtStr = `${cfg.superflex ? 'Superflex' : '1QB'} · ${cfg.actualTeams} teams · `
     + `${cfg.ppr === 1 ? 'PPR' : cfg.ppr === 0.5 ? 'Half-PPR' : 'Standard'} · ${isDynasty() ? 'dynasty' : 'redraft'}`;
-  const state = S.liveWeek ? 'Week ' + S.liveWeek + ' in progress'
-    : S.lastWeek >= S.regEnd ? 'Regular season complete'
-      : S.lastWeek ? 'Through week ' + S.lastWeek : 'Preseason';
+  const po = S.po && S.po.real ? S.po : null;
+  const champ = po && po.champion !== null ? S.teamById[po.champion] : null;
+  const liveRound = S.liveWeek && S.liveWeek > S.regEnd ? poRoundOfWeek(S.liveWeek) : null;
+  const state = S.liveWeek ? (liveRound ? liveRound.round.name + ' in progress' : 'Week ' + S.liveWeek + ' in progress')
+    : S.phase === 'offseason' ? 'Season complete'
+      : S.phase === 'playoffs' ? (po && po.started ? 'Playoffs under way' : 'Playoffs set')
+        : S.lastWeek >= S.regEnd ? 'Regular season complete'
+          : S.lastWeek ? 'Through week ' + S.lastWeek : S.offseasonPre ? 'Offseason' : 'Preseason';
 
   /* ---- who and what ----
      The badges of the league's own teams run across the back of the banner,
@@ -71,6 +75,7 @@ function viewHome() {
       h('div.row', { style: { gap: '7px', marginTop: '9px' } },
         S.liveWeek ? h('span.live', h('i'), state) : h('span.tag', state),
         me ? h('span.tag', 'You: ' + me.name) : null,
+        champ ? h('span.tag', { style: { borderColor: 'var(--warning)' } }, '🏆 ' + champ.name) : null,
         S.league.status ? h('span.tag', String(S.league.status).replace(/_/g, ' ')) : null))));
 
   /* ---- where you stand ---- */
@@ -82,14 +87,16 @@ function viewHome() {
       kpi('Power rank', '#' + me.powerRank, 'of ' + S.teams.length),
       dynOnly(kpi('Future rank', '#' + me.futureRank, 'two to three years out')),
       kpi(capitalLabel(), kfmt(Math.round(me.totalValue)), ord(me.valueRank) + ' in the league'),
-      simBy ? kpi('Playoff odds', pct(simBy.playoff, 0), pct(simBy.title, 1) + ' title')
-        : kpi('Playoff odds', '—', 'run the simulator')));
+      homeStandingKpi(me, simBy),
+      homeDraftKpi(me)));
   }
 
   /* ---- the week, if there is one being played ---- */
   let weekCard = null;
-  if (S.liveWeek && me) {
-    const g = liveMatchups(S.liveWeek).find(x => x.A.rosterId === me.rosterId || x.B.rosterId === me.rosterId);
+  // between playoff rounds the next game is the one worth seeing, as long as you are still in it
+  const cardWeek = S.liveWeek || (S.phase === 'playoffs' ? nextWeek() : null);
+  if (cardWeek && me) {
+    const g = liveMatchups(cardWeek).find(x => x.A.rosterId === me.rosterId || x.B.rosterId === me.rosterId);
     if (g) {
       const mine = g.A.rosterId === me.rosterId;
       const my = mine ? g.a : g.b, th = mine ? g.b : g.a;
@@ -97,7 +104,9 @@ function viewHome() {
       const pMe = p, pThem = 1 - p;
       // the same team · odds · team layout as the This Week page, so a game reads
       // the same wherever it appears
-      weekCard = card('Your week ' + S.liveWeek, 'scored live: banked where the games are over, projected where they are not',
+      const cr = cardWeek > S.regEnd ? poRoundOfWeek(cardWeek) : null;
+      weekCard = card(cr ? 'Your ' + cr.round.name.toLowerCase() + ' game' : 'Your week ' + cardWeek,
+        S.liveWeek ? 'scored live: banked where the games are over, projected where they are not' : 'week ' + cardWeek + ': nobody has kicked off yet, so both sides are at their projections',
         h('div', { style: { display: 'grid', gap: '16px' } },
           h('div.mvs.mvs-lg',
             matchupSide(my, me, 'var(--s1)'),
@@ -116,6 +125,14 @@ function viewHome() {
   }
 
   /* ---- the top of the table, then every team on the value plot, then your headliners, then the week ---- */
+  // the bracket and the season's recap come ahead of everything else once there is one to look at
+  const recap = S.phase === 'offseason' ? seasonRecapCard(me) : null;
+  if (recap) wrap.appendChild(recap);
+  if (S.phase === 'playoffs') {
+    if (weekCard) { wrap.appendChild(weekCard); weekCard = null; }
+    const br = bracketCard({ title: 'Playoff bracket' });
+    if (br) wrap.appendChild(br);
+  }
   const strip = leagueStrip();
   if (strip) wrap.appendChild(strip);
   const plot = valueQuadrants();
@@ -168,7 +185,7 @@ function recentForm(t, n) {
  *  orders it — wins, then points — because that is the table people argue about.
  *  Before a ball is kicked there is nothing to stand on, so it falls back to the
  *  projection and says so rather than inventing a leader. */
-function leaguePodium(ranked, live) {
+function leaguePodium(ranked, live, finished) {
   const top = ranked.slice(0, 3);
   if (top.length < 3) return null;
   const hunt = ranked.slice(3, 5);
@@ -211,7 +228,7 @@ function leaguePodium(ranked, live) {
       t.avatar ? h('img.avatar', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.avatar'),
       h('div', { style: { minWidth: 0 } },
         h('div.nm', t.name),
-        h('div.tiny.muted', live
+        h('div.tiny.muted', finished ? finishLabel(t.rosterId) : live
           ? (gap > 0 ? gap + (gap === 1 ? ' win' : ' wins') + ' back'
             : pts > 0 ? fmt(pts, 0) + ' points back' : 'level on the cut')
           : fmt(top[2].t.power - t.power, 1) + ' rating back')),
@@ -221,7 +238,7 @@ function leaguePodium(ranked, live) {
   return h('div.podwrap',
     h('div.podium', orderOnStage.map(step)),
     hunt.length ? h('div.hunt',
-      h('div.lbl', 'In the hunt'),
+      h('div.lbl', finished ? 'Next finishers' : 'In the hunt'),
       hunt.map(huntRow)) : null);
 }
 
@@ -370,21 +387,24 @@ function valueQuadrants() {
   return card('Dynasty vs. redraft', 'every team\'s roster priced both ways: where you\'d sit if the league ended this year or in three', wt.body, wt.btn);
 }
 function leagueStrip() {
-  const sim = S.sim && S.sim.by ? S.sim : null;
+  // once the season is over there are no odds left to quote: the podium is the final standings
+  const over = S.phase === 'offseason';
+  const sim = S.sim && S.sim.by && !over ? S.sim : null;
   const live = S.gamesPlayed > 0;
   // the Active Rankings order: wins first, then points. Before week 1 there is
-  // nothing to rank on results, so it falls back to the projection.
-  const rows = S.teams.slice()
-    .sort(live ? ((a, b) => (b.wins - a.wins) || (b.fpts - a.fpts)) : ((a, b) => a.powerRank - b.powerRank))
+  // nothing to rank on results, so it falls back to the projection. A finished season is ordered by how it ended.
+  const finished = over && S.po && S.po.real ? finalPlaces().map(r => r.t) : null;
+  const rows = (finished || S.teams.slice()
+    .sort(live ? ((a, b) => (b.wins - a.wins) || (b.fpts - a.fpts)) : ((a, b) => a.powerRank - b.powerRank)))
     .map(t => ({ t, s: sim ? sim.by[t.rosterId] : null, form: recentForm(t, 5) }));
 
-  const podium = leaguePodium(rows, live);
+  const podium = leaguePodium(rows, live, !!finished);
   if (!podium) return null;
-  return card('The league',
-    (live ? '' : 'nothing played yet, so this is the projection')
+  return card(finished ? 'Final standings' : 'The league',
+    (finished ? 'champion first, then the rest of the bracket' : live ? '' : 'nothing played yet, so this is the projection')
     + (sim ? (live ? 'and what the simulator makes of it' : ' · and what the simulator makes of it') : ''),
     podium,
-    sim ? null : h('button.btn.sm', {
+    sim || S.phase === 'offseason' ? null : h('button.btn.sm', {
       onclick: (e) => { busyBtn(e.currentTarget); runSeasonSim(S.simN); }
     }, 'Run ' + kfmt(S.simN) + ' seasons'));
 }

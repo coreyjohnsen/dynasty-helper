@@ -102,7 +102,7 @@ so allow a few minutes before a hard refresh shows the change.
 |---|---|
 | `index.html` | Page shell: metadata, then `css/*.css` and `js/*.js` in load order. |
 | `css/` | `tokens` (colours, themes) → `layout` (shell, cards) → `components` (page-specific parts) → `simple` (Default view, menus, share) → `responsive` (narrow screens). |
-| `js/` | Classic scripts sharing one global scope, loaded in the order `index.html` lists them: `core` (dom helpers, storage, state) → `values`/`league`/`simulation` (data and models) → `ui`/`shell` (shared widgets, app frame) → one file per page → `share` → `boot`. No build step; order matters because later files use earlier ones. `sim-kernel.js` loads first: it is the random-number generator and the season loop, with no page state or DOM, so the same file also runs inside `sim-worker.js`, which plays simulations off the page's thread (opened from disk, where workers are blocked, the same kernel runs in short slices on the page instead). |
+| `js/` | Classic scripts sharing one global scope, loaded in the order `index.html` lists them: `core` (dom helpers, storage, state) → `values`/`league`/`playoffs`/`simulation` (data and models; `playoffs` holds the bracket, season phase and next-draft order) → `ui`/`shell` (shared widgets, app frame) → one file per page → `share` → `boot`. No build step; order matters because later files use earlier ones. `sim-kernel.js` loads first: it is the random-number generator and the season loop, with no page state or DOM, so the same file also runs inside `sim-worker.js`, which plays simulations off the page's thread (opened from disk, where workers are blocked, the same kernel runs in short slices on the page instead). |
 | `CNAME` | Tells GitHub Pages which custom domain serves this repo. |
 | `.nojekyll` | Skips Jekyll processing. Nothing here needs it, and it makes deploys quicker. |
 | `favicon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | Tab icon and home-screen icons. |
@@ -237,13 +237,29 @@ Week 6 and 97% in Week 8, not a cliff. IR-slot players due back are added to the
 lineups from the week they return. Redraft values lose up to 30% for lost games, dynasty values
 are untouched. **Settings → Injury return dates** switches all of it off and shows the feed's status.
 
+## Playoffs and the offseason
+
+The app reads the season phase from Sleeper (`pre`, `regular`, `playoffs`, `offseason`; `js/playoffs.js`).
+
+- **Playoffs.** Sleeper's winners and losers brackets are read and drawn on Home, This Week and the
+  Simulator, with live scores. The simulator plays the real bracket: decided games stay fixed and only
+  what is left is drawn, so title odds are exact for the teams still alive. Week pages, Start / Sit and
+  the standings follow the playoff weeks, labelled by round.
+- **Offseason.** Once the champion is decided (or Sleeper marks the league complete or rolls to the
+  next season) odds disappear and the app shows the final bracket, final standings and the next rookie
+  draft order. The order is Sleeper's own if it has set one, otherwise worked out from the results.
+  Draft-pick prices use the exact slot, years shift forward by one, and the button to open next season's
+  league appears once Sleeper creates it.
+- A league with no bracket data still works: it falls back to the regular-season table.
+
 ## Known limits
 
 - Rotowire's weekly projections barely differ week to week before the season
   starts; bye weeks are exact from day one, and matchup spread grows as the
   season runs.
-- Draft-pick slots assume the usual inverse-standings order. Lottery or
-  playoff-based draft orders are not modelled.
+- Draft-pick slots assume the usual inverse-standings order (non-playoff teams
+  by record, then playoff teams by how far they got) unless Sleeper has already
+  set the order. Lottery drafts are not modelled.
 - IDP leagues load and render, but neither data source publishes IDP values, so
   those players sit at replacement level.
 - Playoff seeding follows Sleeper's default (division winners first, then best

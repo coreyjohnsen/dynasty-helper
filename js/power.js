@@ -12,19 +12,22 @@ function viewPower() {
       : [{ k: 'now', label: 'This season' }, { k: 'pos', label: 'By position' }],
       PowerUI.mode, m => { PowerUI.mode = m; render(); }),
     h('span.tiny.muted', S.gamesPlayed
-      ? `Week ${S.lastWeek} complete: rating is ${pct(S.blendW, 0)} results, ${pct(1 - S.blendW, 0)} projection`
+      ? (S.phase === 'offseason' ? 'Season complete' : S.phase === 'playoffs' ? 'Regular season complete' : `Week ${S.lastWeek} complete`)
+        + `: rating is ${pct(S.blendW, 0)} results, ${pct(1 - S.blendW, 0)} projection`
       : 'Preseason: rating is 100% projection')));
 
   if (PowerUI.mode === 'pos') return wrap.appendChild(powerByPosition()), wrap;
   // The first look runs a few thousand simulated seasons. Show the page at once with a note, and run the
   // simulation in the background just after it has painted. (The tab above never needs it.)
-  if (!S.sim) {
+  // a finished season has no odds left to run: the finish is a fact, so the table reads next year's strength instead
+  const off = S.phase === 'offseason';
+  if (!S.sim && !off) {
     setTimeout(() => { if (!S.sim && !S._simRun) runSeasonSim(S.simN); }, 40);
     wrap.appendChild(card('Power rankings', null,
       h('div.empty', { style: { padding: '34px 18px' } }, h('span.spin'), h('div', { style: { marginTop: '10px' } }, 'Simulating ' + kfmt(S.simN) + ' seasons...'))));
     return wrap;
   }
-  const sim = S.sim;
+  const sim = S.sim || { by: {}, n: 0, playoffTeams: 0 };
   // a redraft league has no second timeline to rank, so that tab does not exist
   const future = PowerUI.mode === 'future' && isDynasty();
   const key = future ? 'futurePower' : 'power';
@@ -39,13 +42,22 @@ function viewPower() {
     };
   });
 
-  if (!future) {
+  if (!future && off) {
+    const champ = S.po && S.po.real && S.po.champion !== null ? S.teamById[S.po.champion] : null;
+    const best = teams[0];
+    wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
+      champ ? kpi('Champion', champ.name, S.season + ' title') : null,
+      kpi('Strongest roster', best.name, 'power rating ' + fmt(best.power, 1)),
+      kpi('Strongest future', teams.slice().sort((a, b) => b.futurePower - a.futurePower)[0].name, 'age-adjusted, picks included'),
+      isDynasty() ? kpi('Contending', String(teams.filter(t => t.window === 'Contend' || t.window === 'Win-now').length), 'teams in a win-now window') : null
+    ));
+  } else if (!future) {
     const top = rows.slice().sort((a, b) => b.s.title - a.s.title)[0];
     wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
       kpi('Title favorite', top.t.name, pct(top.s.title, 1) + ' championship odds',
         '<div class="k">Highest championship odds</div>Not always the top power rating. Power weights results already banked, while title odds come from simulating the games left.'),
       kpi('Playoff spots', String(sim.playoffTeams), `of ${teams.length} teams`),
-      kpi('Simulations', kfmt(sim.n), `weeks ${Math.min(S.lastWeek + 1, S.regEnd)}–${S.regEnd} + bracket`),
+      kpi('Simulations', kfmt(sim.n), S.lastPlayed >= S.regEnd ? 'the playoff bracket' : `weeks ${Math.min(S.lastWeek + 1, S.regEnd)}–${S.regEnd} + bracket`),
       kpi('Locks', String(rows.filter(r => r.s.playoff >= 0.9).length), 'teams above 90% playoff odds'),
       kpi('Live races', String(rows.filter(r => r.s.playoff > 0.15 && r.s.playoff < 0.85).length), 'teams between 15% and 85%')
     ));
@@ -65,16 +77,17 @@ function viewPower() {
     { k: 'proj', prio: 2, h: 'Proj lineup', num: true, tip: 'Projected points per week from the optimal lineup', f: r => fmt(future ? r.t.future : r.t.now, 1) },
     { k: 'value', prio: 2, h: isDynasty() ? 'Capital' : 'Value', num: true, tip: isDynasty() ? 'Total dynasty trade value incl. picks' : 'Total redraft trade value of the roster', f: r => kfmt(Math.round(r.t.totalValue)) },
     { k: 'rec', prio: 2, h: 'Record', sort: r => r.t.winPct === null ? -1 : r.t.winPct, f: r => `${r.t.wins}-${r.t.losses}${r.t.ties ? '-' + r.t.ties : ''}` },
-    { k: 'pwins', prio: 2, h: 'Proj W', num: true, tip: 'Projected final regular-season wins', f: r => fmt(r.s.wins, 1) },
-    {
+    off ? { k: 'fin', prio: 2, h: 'Finish', sortable: false, f: r => statusTag(r.t.rosterId) } : null,
+    off ? null : { k: 'pwins', prio: 2, h: 'Proj W', num: true, tip: 'Projected final regular-season wins', f: r => fmt(r.s.wins, 1) },
+    off ? null : {
       k: 'playoff', h: 'Playoffs', num: true, sort: r => r.s.playoff,
       f: r => h('div.meter', { style: { justifyContent: 'flex-end' } },
         isNarrow() ? null : h('div.bar-track', { style: { width: '54px' } }, h('div.bar-fill', { style: { width: (r.s.playoff * 100) + '%', background: r.s.playoff > .6 ? 'var(--good)' : r.s.playoff > .25 ? 'var(--s4)' : 'var(--s8)' } })),
         h('span.mono', { style: isNarrow() ? { color: r.s.playoff > .6 ? 'var(--good-text)' : r.s.playoff < .25 ? 'var(--bad-text)' : null, fontWeight: 620 } : null }, pct(r.s.playoff, 0)))
     },
-    { k: 'bye', prio: 2, h: 'Bye', num: true, sort: r => r.s.bye, f: r => pct(r.s.bye, 0) },
-    { k: 'title', h: 'Title', num: true, sort: r => r.s.title, f: r => h('b.mono', { style: { color: r.s.title > .18 ? 'var(--good-text)' : null } }, pct(r.s.title, 1)) }
-  ];
+    off ? null : { k: 'bye', prio: 2, h: 'Bye', num: true, sort: r => r.s.bye, f: r => pct(r.s.bye, 0) },
+    off ? null : { k: 'title', h: 'Title', num: true, sort: r => r.s.title, f: r => h('b.mono', { style: { color: r.s.title > .18 ? 'var(--good-text)' : null } }, pct(r.s.title, 1)) }
+  ].filter(Boolean);
   if (HYP.on && HYP.base && hypCount()) {
     cols.push({
       k: 'vsreal', h: 'vs actual', num: true, tip: 'Change against the real league, same simulation seed',
@@ -109,8 +122,8 @@ function viewPower() {
             ? `Players <b>${kfmt(Math.round(t.rosterValue))}</b> plus picks <b>${kfmt(Math.round(t.pickCapital))}</b>`
             : 'Every rostered player at today\'s redraft market.'))),
       h('div', { style: { textAlign: 'right' } },
-        h('b.mono', { style: { fontSize: '16px' } }, r.s ? pct(r.s.playoff, 0) : fmt(r.rating, 1)),
-        h('div.tiny.muted', r.s ? 'playoffs · ' + pct(r.s.title, 1) + ' title' : 'rating')));
+        h('b.mono', { style: { fontSize: '16px' } }, r.s && !off ? pct(r.s.playoff, 0) : fmt(r.rating, 1)),
+        h('div.tiny.muted', off ? finishLabel(r.t.rosterId).toLowerCase() : r.s ? 'playoffs · ' + pct(r.s.title, 1) + ' title' : 'rating')));
   }));
   wrap.appendChild(card(future ? 'Future power rankings' : 'Power rankings',
     future ? '2–3 years out: age-adjusted lineup value plus draft capital' : null,
@@ -118,7 +131,7 @@ function viewPower() {
 
   if (!future) {
     // odds composition + weekly trajectory
-    const oddsRows = rows.map(r => h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,150px) minmax(0,1fr) auto', gap: '9px', alignItems: 'center', padding: '2px 0' } },
+    const oddsRows = off ? [] : rows.map(r => h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,150px) minmax(0,1fr) auto', gap: '9px', alignItems: 'center', padding: '2px 0' } },
       h('div.tiny', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.t.name),
       oddsBar([
         { v: r.s.title, color: 'var(--seq-650)', tip: `<div class="k">${esc(r.t.name)}</div>Wins it all: <b>${pct(r.s.title, 1)}</b>` },
@@ -128,7 +141,7 @@ function viewPower() {
         { v: Math.max(0, 1 - r.s.playoff), color: 'var(--div-neutral)', tip: `<div class="k">${esc(r.t.name)}</div>Misses the playoffs: <b>${pct(1 - r.s.playoff, 1)}</b>` }
       ], { h: 11 }),
       h('span.tiny.mono.sec', { style: { textAlign: 'right' } }, pct(r.s.playoff, 0) + ' / ' + pct(r.s.title, 1))));
-    wrap.appendChild(card('How each season ends', sim.n.toLocaleString() + ' simulations',
+    if (!off) wrap.appendChild(card('How each season ends', sim.n.toLocaleString() + ' simulations',
       h('div', { style: { display: 'grid', gap: '3px' } }, oddsRows,
         h('div.legend', { style: { marginTop: '10px' } },
           [['Champion', 'var(--seq-650)'], ['Lost final', 'var(--seq-450)'], ['Lost semi', 'var(--seq-300)'], ['Lost round 1', 'var(--seq-150)'], ['Missed', 'var(--div-neutral)']]

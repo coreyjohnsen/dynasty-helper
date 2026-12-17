@@ -162,7 +162,7 @@ function injuryWhy(p, wk) {
 function injuryCard(p) {
   const j = p.inj; if (!j) return null;
   const cw = injCurrentWeek(), on = INJ.enabled();
-  const weeks = []; for (let k = cw; k <= Math.min(S.regEnd + 3, cw + 7); k++) weeks.push(k);
+  const weeks = []; for (let k = cw; k <= Math.min(Math.max(S.regEnd + 3, S.poEnd || 0), cw + 7); k++) weeks.push(k);
   const fact = (k, v, sub) => h('div.ifact', h('div.k', k), h('div.v', v), sub ? h('div.tiny.muted', sub) : null);
   const back = j.kind === 'day' ? (j.pNow >= 0.8 ? 'Likely plays' : 'Likely sits') : j.season ? 'Out for the season' : j.label + (j.retDate ? ' · ' + fmtDay(j.retDate) : '');
   const missed = gamesMissed(p);
@@ -184,7 +184,7 @@ function injuryCard(p) {
         j.kind === 'long' && !j.season ? fact('Games missed', fmt(missed, 1), 'regular season, expected') : j.kind === 'long' ? fact('Games missed', 'Rest of season', null) : null,
         fact('Source', j.espn && j.retDate ? 'ESPN' : j.src === 'note' ? 'Injury notes' : j.src === 'tag' ? 'Sleeper tag' : 'Estimate',
           j.espn ? 'ESPN lists him' : 'ESPN has no return date for him')),
-      h('div', h('div.tiny.muted', { style: { marginBottom: '6px' } }, 'Chance he plays'), strip),
+      weeks.length ? h('div', h('div.tiny.muted', { style: { marginBottom: '6px' } }, 'Chance he plays'), strip) : null,
       words.length ? h('div.inotes', words.map(w => h('div.tiny', '"' + String(w).slice(0, 360) + '"'))) : null));
 }
 function fmtDay(iso) { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); return isFinite(d) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : iso; }

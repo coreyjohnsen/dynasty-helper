@@ -250,18 +250,29 @@ function liveRoster(t, wk) {
 
 /** Pull the week's scores and game statuses again, without reloading the league. */
 async function refreshLiveWeek() {
-  const wk = S.liveWeek || clamp(S.lastWeek + 1, 1, S.regEnd);
+  const wk = nextWeek();
+  // the round after this one is drawn once this one is decided, so it is read again too
+  const weeks = [wk]; if (wk + 1 > S.regEnd && wk + 1 <= (S.poEnd || 0) && S.po && S.po.real) weeks.push(wk + 1);
   try {
-    const [ms, sched] = await Promise.all([
-      sl(`/league/${S.leagueId}/matchups/${wk}`).catch(() => null),
-      (async () => { await idbSet('nflsched:' + S.season, null); return loadNflSchedule(S.season); })()
+    const [msAll, sched, br] = await Promise.all([
+      Promise.all(weeks.map(w => sl(`/league/${S.leagueId}/matchups/${w}`).catch(() => null))),
+      (async () => { await idbSet('nflsched:' + S.season, null); return loadNflSchedule(S.season); })(),
+      // the bracket carries the results, so it is read again whenever a playoff week is
+      wk > S.regEnd || wk + 1 > S.regEnd ? Promise.all([sl(`/league/${S.leagueId}/winners_bracket`).catch(() => null), sl(`/league/${S.leagueId}/losers_bracket`).catch(() => null)]) : null
     ]);
-    if (ms && ms.length) S.matchups[wk] = ms;
+    weeks.forEach((w, i) => { if (msAll[i] && msAll[i].length) S.matchups[w] = msAll[i]; });
     if (sched) S.nflSched = sched;
+    if (br) S._bracketRaw = br;
   } catch (e) { }
   S._live = null; S._wpPath = null;
   // a week that has just finished stops being the live one
-  if (S.liveWeek && weekFinished(S.liveWeek)) { S.lastWeek = S.liveWeek; S.liveWeek = null; S._sched = null; }
+  if (S.liveWeek && weekFinished(S.liveWeek)) {
+    if (S.liveWeek <= S.regEnd) S.lastWeek = S.liveWeek;
+    S.lastPlayed = Math.max(S.lastPlayed || 0, S.liveWeek);
+    S.liveWeek = null; S._sched = null;
+  }
+  S._sched = null;
+  if ((S.po && S.po.real) || wk >= S.regEnd) { const raw = S._bracketRaw || [null, null]; buildPlayoffs(raw[0], raw[1]); settlePhase(); computeNextDraft(); }
 }
 
 /** The lineup a manager actually has set, paired with the league's starting slots.

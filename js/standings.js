@@ -17,12 +17,15 @@ function viewStandings() {
     kpi('Most points', teams.slice().sort((a, b) => b.fpts - a.fpts)[0].name, fmt(Math.max(...teams.map(t => t.fpts)), 1) + ' PF'),
     kpi('Luckiest', lucky[0].name, sgn(lucky[0].luck, 1) + ' wins vs. expected', '<div class="k">Luck</div>Actual wins minus wins expected from an all-play record: how the schedule treated them.'),
     kpi('Unluckiest', lucky[lucky.length - 1].name, sgn(lucky[lucky.length - 1].luck, 1) + ' wins vs. expected'),
-    kpi('Weeks played', String(S.lastWeek), `of ${S.regEnd} regular season`)
+    S.po && S.po.real && S.po.champion !== null
+      ? kpi('Champion', S.teamById[S.po.champion].name, 'beat ' + (S.teamById[S.po.runnerUp] ? S.teamById[S.po.runnerUp].name : 'the field'))
+      : kpi('Weeks played', String(S.lastWeek), `of ${S.regEnd} regular season`)
   ));
 
   const cols = [
     { k: 'rk', h: '#', num: true, sortable: false, f: (r, i) => h('b.mono', i + 1) },
     { k: 'name', h: 'Team', sort: r => r.name, f: r => teamCell(r) },
+    S.po && S.po.real ? { k: 'po', h: 'Playoffs', sort: r => S.po.exit[r.rosterId] === undefined ? (S.po.seedOf[r.rosterId] ? 0 : 99) : -S.po.exit[r.rosterId], f: r => statusTag(r.rosterId) } : null,
     { k: 'wins', h: 'W', num: true, f: r => h('b.mono', r.wins) },
     { k: 'losses', h: 'L', num: true },
     { k: 'winPct', prio: 2, h: 'Pct', num: true, f: r => r.winPct === null ? '—' : r.winPct.toFixed(3).replace(/^0/, '') },
@@ -35,7 +38,7 @@ function viewStandings() {
     { k: 'luck', prio: 2, keepSimple: true, h: 'Luck', num: true, tip: 'Wins above or below what the all-play record predicts', f: r => r.luck === null ? '—' : deltaTag(r.luck, 1, ' W') },
     { k: 'maxPts', prio: 2, keepSimple: true, h: 'Efficiency', num: true, tip: 'Points scored as a share of the best possible lineup each week', sort: r => r.maxPts ? r.fpts / r.maxPts : 0, f: r => r.maxPts ? pct(r.fpts / r.maxPts, 1) : '—' },
     { k: 'spark', prio: 2, h: 'Form', sortable: false, f: r => sparkline(r.weekly.filter(v => v !== null && v > 0).map(v => ({ v })), { w: 74, h: 22 }) }
-  ];
+  ].filter(Boolean);
   wrap.appendChild(card('Active rankings',
     'pure results: every number here comes from weeks that are over'
     + (S.liveWeek ? '. Week ' + S.liveWeek + ' is still being played and is not in these totals; the live column below tracks it separately.' : ''),
@@ -49,8 +52,8 @@ function viewStandings() {
       const g = (schedule()[S.liveWeek - 1] || []).find(x => x.includes(t.rosterId));
       const oppId = g ? (g[0] === t.rosterId ? g[1] : g[0]) : null;
       return { t, l, opp: oppId ? S.teamById[oppId] : null, oppL: oppId ? liveRoster(S.teamById[oppId], S.liveWeek) : null };
-    });
-    wrap.appendChild(card('Week ' + S.liveWeek + ' as it stands',
+    }).filter(r => S.liveWeek <= S.regEnd || r.opp);
+    wrap.appendChild(card(weekName(S.liveWeek) + ' as it stands',
       'points already scored, with everyone who has not finished counted at their projection',
       table([
         { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },

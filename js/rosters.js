@@ -93,7 +93,7 @@ function viewRoster() {
 /** Projected points a player is expected to miss, ROS regular season, because of injury. */
 function pointsLost(p) {
   const cw = injCurrentWeek(); let lost = 0;
-  for (let k = cw; k <= S.regEnd; k++) {
+  for (let k = cw; k <= (S.horizon || S.regEnd); k++) {
     const base = p.wk ? (p.wk[k] ? p.wk[k].p : 0) : (p.flat !== undefined ? p.flat : (p.ppgHealthy !== undefined ? p.ppgHealthy : p.ppg || 0));
     lost += base * (1 - availability(p, k));
   }

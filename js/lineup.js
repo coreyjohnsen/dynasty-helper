@@ -412,13 +412,13 @@ function viewLineup() {
   const wrap = h('div.grid');
   const teams = S.teams;
   if (LineupUI.team === null || !S.teamById[LineupUI.team]) LineupUI.team = S.myRosterId || teams[0].rosterId;
-  if (LineupUI.week === null) LineupUI.week = clamp(S.lastWeek + 1, 1, S.regEnd);
+  if (LineupUI.week === null || !weekChoices().includes(LineupUI.week)) LineupUI.week = nextWeek();
   const T = S.teamById[LineupUI.team];
   const wk = LineupUI.week;
   const act = activePlayers(T);
   const isLive = wk === S.liveWeek;
   // a week still to come is planned from several sources at once; a week under way or finished keeps its real scores
-  const upcoming = !isLive && wk > S.lastWeek;
+  const upcoming = !isLive && wk > S.lastPlayed;
   const val = upcoming ? (p => consensusPts(p, wk)) : (p => pwShown(p, wk));
   /* In the week being played the lineup is not a suggestion — it is whatever the
      manager actually set, with some of it already locked in. Re-optimising it
@@ -427,10 +427,10 @@ function viewLineup() {
   const startIds = new Set(lineup.filter(s => s.player).map(s => s.player.id));
   const bench = act.filter(p => !startIds.has(p.id)).sort((a, b) => val(b) - val(a));
   const total = sum(lineup.map(s => s.player ? val(s.player) : 0));
-  const played = wk <= S.lastWeek;
+  const played = wk <= S.lastPlayed;
   const lr = isLive ? liveRoster(T, wk) : null;
 
-  const weeks = []; for (let w = 1; w <= S.regEnd; w++) weeks.push(w);
+  const weeks = weekChoices();
   wrap.appendChild(h('div.slhead',
     teamCard('a', T, {
       key: 'lineup', label: T.rosterId === S.myRosterId ? 'Your team' : 'Team',
@@ -439,7 +439,7 @@ function viewLineup() {
     h('div.h2hweek', { style: { alignSelf: 'stretch', alignItems: 'center' } },
       h('label.fld', { style: { minWidth: '170px' } }, 'Week', h('select', { onchange: e => { LineupUI.week = +e.target.value; LineupUI.compare = []; LineupUI.openKey = null; render(); } },
         weeks.map(w => h('option', { value: w, selected: w === wk },
-          'Week ' + w + (w === S.liveWeek ? ' (live)' : w <= S.lastWeek ? ' (played)' : w === S.lastWeek + 1 ? ' (next)' : ''))))),
+          weekName(w) + (w === S.liveWeek ? ' (live)' : w <= S.lastPlayed ? ' (played)' : w === S.lastPlayed + 1 ? ' (next)' : ''))))),
       isLive ? h('span.live', h('i'), 'Live: ' + fmt(lr.banked, 1) + ' scored, ' + (lr.leftN + lr.liveN) + ' of ' + lr.rows.length + ' still to finish')
         : played ? h('span.tag', 'Already played: real scores, green where they beat the projection') : null)));
 
@@ -510,7 +510,7 @@ function viewLineup() {
       }, ico(LineupUI.compare.includes(r.p.id) ? 'check' : 'plus')) : null
     }
   ];
-  if (wk > S.lastWeek) wrap.appendChild(startSitSlots(T, wk, act));
+  if (wk > S.lastPlayed) wrap.appendChild(startSitSlots(T, wk, act));
   else {
   wrap.appendChild(card(isLive ? 'Your lineup, week ' + wk : 'Optimal lineup, week ' + wk,
     (isLive

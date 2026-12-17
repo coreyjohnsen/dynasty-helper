@@ -57,6 +57,7 @@ function drawScore(mu, sd) {
    slices (a redraw, say) cannot change the result. */
 function createSimRun(job) {
   const { nSims, n, idOf, sched, fromWeek, onlyWeek, regEnd, playoffTeams, divOf, nDiv, baseW, baseP, starters, fallbackWk, levGames, nG } = job;
+  const PO = job.po || null;           // the league's real bracket, when it has been drawn
   const acc = {
     wins: new Float64Array(n), pts: new Float64Array(n), playoff: new Float64Array(n),
     bye: new Float64Array(n), semi: new Float64Array(n), final: new Float64Array(n),
@@ -169,11 +170,49 @@ function createSimRun(job) {
         const wi = clamp(Math.round(w[i]), 0, regEnd); acc.winDist[i][wi] += 1;
         acc.seedDist[i][s + 1]++;
       }
-      const field = order.slice(0, playoffTeams);
-      field.forEach(i => acc.playoff[i]++);
+      let field, champ;
       // how far each playoff team got, which is what orders the back half of the
       // draft: -1 never made it, then 1 for a first-round exit upward
       const exit = new Int16Array(n).fill(-1);
+      if (PO) {
+        /* The real bracket. Games that have been decided stay decided; the rest are played
+           from whoever is still in it, a round at a time, in the weeks Sleeper plays them. */
+        field = PO.field.slice();
+        field.forEach(i => acc.playoff[i]++);
+        PO.byes.forEach(i => acc.bye[i]++);
+        const res = {};
+        const R = PO.rounds.length;
+        const roundScore = (i, rd) => {
+          let t = 0;
+          for (let k = 0; k < rd.weeks.length; k++) { const w = rd.weeks[k]; t += PO.actual[w] ? PO.actual[w][i] : score(i, w); }
+          return t;
+        };
+        for (let ri = 0; ri < R; ri++) {
+          const rd = PO.rounds[ri];
+          for (let gi = 0; gi < rd.games.length; gi++) {
+            const g = rd.games[gi];
+            let a = g.a, b = g.b;
+            if (a < 0 && g.af >= 0 && res[g.af]) a = g.ak === 'w' ? res[g.af].w : res[g.af].l;
+            if (b < 0 && g.bf >= 0 && res[g.bf]) b = g.bk === 'w' ? res[g.bf].w : res[g.bf].l;
+            if (a < 0 || b < 0) continue;
+            let win = g.win;
+            if (win < 0) win = roundScore(a, rd) >= roundScore(b, rd) ? a : b;
+            const lose = win === a ? b : a;
+            res[g.id] = { w: win, l: lose };
+            if (g.lev >= 0) levWon[g.lev] = win === idOf[levGames[g.lev].a] ? 0 : 1;
+            if (!g.main) continue;
+            acc.knockedBy[lose * n + win]++; acc.poWins[win]++;
+            exit[lose] = rd.r;
+            if (R > 1 && rd.r === R - 1) { acc.semi[a]++; acc.semi[b]++; }
+            if (rd.r === R) { acc.final[a]++; acc.final[b]++; acc.finalVs[a * n + b]++; acc.finalVs[b * n + a]++; }
+          }
+        }
+        const fin = PO.final >= 0 ? res[PO.final] : null;
+        champ = fin ? fin.w : undefined;
+        if (champ !== undefined) { acc.title[champ]++; exit[champ] = R + 1; }
+      } else {
+      field = order.slice(0, playoffTeams);
+      field.forEach(i => acc.playoff[i]++);
       let roundNo = 0;
       let round = field.slice();
       const byes = (1 << Math.ceil(Math.log2(Math.max(2, playoffTeams)))) - playoffTeams;
@@ -205,8 +244,9 @@ function createSimRun(job) {
       round.forEach(i => acc.final[i]++);
       if (round.length === 2) { acc.finalVs[round[0] * n + round[1]]++; acc.finalVs[round[1] * n + round[0]]++; }
       while (round.length > 1) { round = play(round, pwk); pwk++; }
-      const champ = round[0];
+      champ = round[0];
       if (champ !== undefined) { acc.title[champ]++; exit[champ] = roundNo + 1; }
+      }
 
       /* Next year's draft order, the way most leagues run it: everyone who missed
          the playoffs picks first, worst scoring first, and the playoff teams follow
@@ -215,7 +255,7 @@ function createSimRun(job) {
       {
         const miss = [], made = [];
         for (let i = 0; i < n; i++) (exit[i] >= 0 ? made : miss).push(i);
-        miss.sort((a, b) => p[a] - p[b]);
+        miss.sort((a, b) => (w[a] - w[b]) || (p[a] - p[b]));
         made.sort((a, b) => (exit[a] - exit[b]) || (p[a] - p[b]));
         const dOrder = miss.concat(made);
         for (let sl = 0; sl < n; sl++) { acc.draftSum[dOrder[sl]] += sl + 1; acc.draftDist[dOrder[sl]][sl + 1]++; }
