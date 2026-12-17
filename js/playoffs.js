@@ -410,10 +410,10 @@ function homeStandingKpi(me, simBy) {
     return kpi('Your finish', st.label, st.seed ? 'seed ' + st.seed : 'regular season: ' + ord(rankOfRoster(me.rosterId)));
   }
   if (S.phase === 'playoffs' && S.po && S.po.real) {
-    if (st.k === 'alive' || st.k === 'bye') return kpi('Title odds', simBy ? pct(simBy.title, 0) : '—', st.label + (simBy ? '' : ' · run the simulator'));
+    if (st.k === 'alive' || st.k === 'bye') return kpi('Title odds', simBy ? pct(simBy.title, 0) : '—', st.label + (simBy ? '' : S._simRun ? ' · simulating…' : ' · run the simulator'));
     return kpi('Playoffs', st.label, st.seed ? 'seed ' + st.seed : 'regular season: ' + ord(rankOfRoster(me.rosterId)));
   }
-  return simBy ? kpi('Playoff odds', pct(simBy.playoff, 0), pct(simBy.title, 1) + ' title') : kpi('Playoff odds', '—', 'run the simulator');
+  return simBy ? kpi('Playoff odds', pct(simBy.playoff, 0), pct(simBy.title, 1) + ' title') : kpi('Playoff odds', '—', S._simRun ? 'simulating…' : 'run the simulator');
 }
 /** Regular-season place by record, then points (the Active Rankings order). */
 function rankOfRoster(rid) {

@@ -58,6 +58,7 @@ async function loadLeague(leagueId, onStep) {
   const pEspn = loadEspnInjuries().catch(e => ({ d: null, at: null, state: 'down', error: String(e && e.message || e) }));
   const pVals = loadValues(S.cfg);
   const pRd = loadRedraftValues(S.cfg);
+  const pDP = valueSource() === 'blend' ? loadDPValues().catch(e => { console.warn('DynastyProcess values unavailable', e); return null; }) : Promise.resolve(null);
   // the regular season, then every week a playoff round can be played in
   const weeks = []; for (let w = 1; w <= Math.min(18, Math.max(poLayout(league, 0).end, S.regEnd + 4)); w++) weeks.push(w);
   const pBracket = Promise.all([sl(`/league/${leagueId}/winners_bracket`).catch(() => null), sl(`/league/${leagueId}/losers_bracket`).catch(() => null)]);
@@ -80,6 +81,7 @@ async function loadLeague(leagueId, onStep) {
   step('Loading ' + valueWord() + ' trade values...', 0.52);
   S.values = await pVals;
   S.redraftApi = await pRd;
+  S.dpVals = await pDP; S.dpMatched = 0;
   S.index = buildIndex(); S._sig = null; S._tl = null;
   if (isDynasty()) buildPickCurves();
 

@@ -44,6 +44,61 @@ async function loadValues(cfg) {
   }
 }
 
+/* ---------- a second opinion on dynasty prices: DynastyProcess ----------
+   DynastyProcess publishes its dynasty values as a CSV on GitHub, refreshed every week. With
+   Settings → Player values on Blend, each player FantasyCalc prices is averaged with
+   DynastyProcess's number for him, after DynastyProcess is put on FantasyCalc's scale (matched on
+   the top 150 players both list). Picks and redraft prices stay FantasyCalc's own. Players are
+   matched by name and position, since the file carries no Sleeper id. */
+const DP_URL = 'https://raw.githubusercontent.com/dynastyprocess/data/master/files/values.csv';
+function valueSource() { return LS.get('valsrc', 'fc') === 'blend' ? 'blend' : 'fc'; }
+function usingBlend() { return valueSource() === 'blend' && !!S.dpVals; }
+function valueSourceName() { return usingBlend() ? 'FantasyCalc + DynastyProcess' : 'FantasyCalc'; }
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.length > 1);
+}
+async function loadDPValues() {
+  const cached = LS.get('dp:v');
+  if (cached && Date.now() - cached.t < 6 * 3600 * 1000) return cached.d;
+  try {
+    const r = await fetch(DP_URL, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = parseCSV(await r.text());
+    const head = rows.shift() || [];
+    const col = (n) => head.indexOf(n);
+    const iN = col('player'), iP = col('pos'), i1 = col('value_1qb'), i2 = col('value_2qb'), iD = col('scrape_date');
+    if (iN < 0 || iP < 0 || i1 < 0) throw new Error('unexpected columns');
+    const d = { at: rows[0] ? rows[0][iD] : null, rows: rows.filter(x => POS4.includes(x[iP])).map(x => [normName(x[iN]) + '|' + x[iP], +x[i1] || 0, +x[i2] || 0]) };
+    LS.set('dp:v', { t: Date.now(), d });
+    return d;
+  } catch (e) {
+    if (cached) return cached.d;
+    throw e;
+  }
+}
+function applyDPBlend(idx) {
+  const D = S.dpVals; if (!D || !D.rows) return;
+  const sf = (S.cfg.numQbs || 1) > 1;
+  const dp = new Map(D.rows.map(r => [r[0], sf ? r[2] : r[1]]));
+  const matched = [];
+  for (const id in idx) { const p = idx[id]; const v = dp.get(normName(p.name) + '|' + p.pos); if (v > 0 && p.dvDyn > 0) matched.push([p, v]); }
+  if (matched.length < 50) { S.dpMatched = matched.length; return; }   // too few to trust a scale
+  const top = matched.slice().sort((a, b) => b[0].dvDyn - a[0].dvDyn).slice(0, 150);
+  const k = sum(top.map(x => x[0].dvDyn)) / Math.max(1, sum(top.map(x => x[1])));
+  matched.forEach(([p, v]) => { p.dvFC = p.dvDyn; p.dvDP = Math.round(v * k); p.dvDyn = p.dv = Math.round((p.dvFC + p.dvDP) / 2); });
+  S.dpMatched = matched.length;
+}
+
 /* FantasyCalc's own redraft prices for this league's format. The dynasty request also
    carries a `redraftValue` on every row, but this is the endpoint that prices redraft
    directly, so it is the number to trust; a player it does not list falls back to that
@@ -194,6 +249,7 @@ function buildIndex() {
     if (byPos[pos]) byPos[pos].push(o);
   }
 
+  if (S.dpVals) applyDPBlend(idx);
   // positional ranks from redraft value (now) and dynasty value (future)
   for (const pos of POS4) {
     const list = byPos[pos];

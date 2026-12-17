@@ -5,21 +5,35 @@ function viewDraft() {
   const wrap = h('div.grid');
   // the next rookie draft's order, once there is one to show
   const dord = draftOrderCard();
-  if (dord) wrap.appendChild(dord);
   const drafts = S.drafts.slice().sort((a, b) => (b.season - a.season) || (b.start_time || 0) - (a.start_time || 0));
   if (!drafts.length) return wrap.appendChild(card('Drafts', null, h('div.empty', 'Sleeper reports no drafts for this league.'))), wrap;
-  if (DraftUI.id === null || !drafts.find(d => d.draft_id === DraftUI.id)) DraftUI.id = drafts[0].draft_id;
+  // a draft that is live, or the next one coming, is what someone opening this page wants to see
+  const rookieOpen = (x) => x.status !== 'complete' && x.type !== 'snake_startup' && !((x.settings || {}).rounds > 8);
+  if (DraftUI.id === null || !drafts.find(d => d.draft_id === DraftUI.id)) {
+    const pick = drafts.find(x => x.status === 'drafting') || drafts.find(rookieOpen) || drafts[0];
+    DraftUI.id = pick.draft_id;
+  }
   const d = S.draftMeta[DraftUI.id] || drafts.find(x => x.draft_id === DraftUI.id);
   const picks = (S.draftPicks[DraftUI.id] || []).slice().sort((a, b) => a.pick_no - b.pick_no);
   const isStartup = (d.settings && d.settings.rounds > 8) || d.type === 'snake_startup' || picks.length > S.teams.length * 8;
-  const label = (x) => `${x.season} ${((x.settings && x.settings.rounds > 8) || x.type === 'snake_startup' || (S.draftPicks[x.draft_id] || []).length > S.teams.length * 8) ? 'Startup' : 'Rookie'} draft · ${x.status}`;
+  const label = (x) => `${x.season} ${((x.settings && x.settings.rounds > 8) || x.type === 'snake_startup' || (S.draftPicks[x.draft_id] || []).length > S.teams.length * 8) ? 'Startup' : 'Rookie'} draft · ${({ pre_draft: 'not started', drafting: 'live', paused: 'paused', complete: 'complete' })[x.status] || x.status}`;
 
   wrap.appendChild(h('div.row', { style: { justifyContent: 'space-between' } },
     h('label.fld', { style: { minWidth: '280px' } }, 'Draft',
       h('select', { onchange: e => { DraftUI.id = e.target.value; render(); } }, drafts.map(x => h('option', { value: x.draft_id, selected: x.draft_id === DraftUI.id }, label(x))))),
     h('span.tiny.muted', picks.length + ' picks · ' + ((d.settings && d.settings.rounds) || '?') + ' rounds · ' + (d.type || 'snake'))));
 
-  if (!picks.length) return wrap.appendChild(card('Draft board', null, h('div.empty', 'This draft has not started. No picks to show yet.'))), wrap;
+  // a rookie draft still to come, or under way: the draft room goes first
+  const st = (S.draftMeta[DraftUI.id] || d).status;
+  const room = st !== 'complete' && !isStartup;
+  if (room) draftRoom(S.draftMeta[DraftUI.id] || d, picks).forEach(c => wrap.appendChild(c));
+  else stopDraftPolling();
+  // the next draft's order: first when nothing is being drafted, after the room when something is
+  if (dord) { if (room) wrap.appendChild(dord); else wrap.insertBefore(dord, wrap.firstChild); }
+  if (!picks.length) {
+    if (st === 'complete' || isStartup) wrap.appendChild(card('Draft board', null, h('div.empty', 'Sleeper has no picks recorded for this draft.')));
+    return wrap;
+  }
 
   // surplus: player value vs. expected value at that pick slot
   const vals = picks.map(p => { const pl = S.index[String(p.player_id)]; return pl ? (pl.dv || 0) : 0; });
@@ -76,6 +90,7 @@ function viewDraft() {
         h('span', h('i', { style: { background: 'var(--s1)' } }), 'Above par'),
         h('span.tiny.muted', 'Hover any pick for the numbers.')))));
 
+  if (room) return wrap;   // grading picks against par waits until the draft is over
   const best = enriched.slice().sort((a, b) => b.surplus - a.surplus);
   const cols = [
     { k: 'pick', h: 'Pick', num: true, sort: r => r.p.pick_no, f: r => h('span.mono', r.p.round + '.' + String(r.p.draft_slot).padStart(2, '0')) },

@@ -280,7 +280,8 @@ function recordSnapshot() {
   if (typeof HYP !== 'undefined' && HYP.on) return;   // never record a what-if as history
   // dynasty and redraft prices are different currencies; mixing them into one
   // series would draw a cliff on the day someone flipped the setting
-  const key = 'snap:' + S.leagueId + (isDynasty() ? '' : ':rd');
+  // a blended price is a third currency, kept apart for the same reason
+  const key = 'snap:' + S.leagueId + (isDynasty() ? (usingBlend() ? ':dp' : '') : ':rd');
   let snaps = LS.get(key, []);
   const today = new Date().toISOString().slice(0, 10);
   const rec = { d: today, t: Date.now(), p: {}, tm: {} };

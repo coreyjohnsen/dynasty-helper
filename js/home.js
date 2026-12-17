@@ -31,10 +31,12 @@ const VIEW_BLURB = {
   sim: 'Playoff odds, seeds, and the games with most riding on them',
   draft: 'The draft board, shaded by value against slot par',
   stock: 'Value over time, for a player or a whole franchise',
-  hypo: 'Try a trade, a pickup or any roster move and watch every page change'
+  hypo: 'Try a trade, a pickup or any roster move and watch every page change',
+  history: 'Every champion, all-time records and who has beaten whom',
+  myleagues: 'All your leagues this season, and players you hold in more than one'
 };
 /* The tiles, in the order someone would actually want them. */
-const HOME_TILES = ['week', 'lineup', 'roster', 'players', 'trade', 'finder', 'h2h', 'power', 'standings', 'sim', 'scout', 'trades', 'draft', 'stock', 'hypo'];
+const HOME_TILES = ['week', 'lineup', 'roster', 'players', 'trade', 'finder', 'h2h', 'power', 'standings', 'sim', 'scout', 'trades', 'draft', 'history', 'stock', 'hypo', 'myleagues'];
 
 function goView(k) { S.view = k; render(); window.scrollTo(0, 0); }
 
@@ -82,7 +84,7 @@ function viewHome() {
   if (me) {
     const rec = `${me.wins}-${me.losses}${me.ties ? '-' + me.ties : ''}`;
     const simBy = S.sim && S.sim.by ? S.sim.by[me.rosterId] : null;
-    wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
+    wrap.appendChild(h('div.grid.homekpis', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
       kpi('Your record', rec, S.gamesPlayed ? fmt(me.avgPts, 1) + ' per week' : 'no games yet'),
       kpi('Power rank', '#' + me.powerRank, 'of ' + S.teams.length),
       dynOnly(kpi('Future rank', '#' + me.futureRank, 'two to three years out')),
@@ -142,15 +144,17 @@ function viewHome() {
   if (weekCard) wrap.appendChild(weekCard);
 
   /* ---- everywhere else ---- */
-  wrap.appendChild(card('Everything else', null,
-    h('div.tilegrid', HOME_TILES.map(k => {
+  // on a phone the tab bar and More already reach every page, so only a few the tab bar does not hold are tiles here
+  const tiles = isNarrow() ? HOME_TILES.filter(k => !TAB_VIEWS.includes(k)).slice(0, 4) : HOME_TILES;
+  wrap.appendChild(card(isNarrow() ? 'Jump to' : 'Everything else', null,
+    h('div.tilegrid', tiles.map(k => {
       const v = VIEWS.find(x => x.k === k); if (!v) return null;
       return h('button.tile', { onclick: () => goView(k) },
         ico(v.ic),
         h('span', { style: { minWidth: 0 } },
           h('b', v.label),
           h('span.tiny.muted', { style: { display: 'block', lineHeight: '1.35', marginTop: '2px' } }, blurbFor(k))));
-    }))));
+    }).concat(isNarrow() ? [h('button.btn', { style: { justifySelf: 'start' }, onclick: () => { moreOpen = true; render(); } }, ico('more'), 'All ' + VIEWS.length + ' pages')] : []))));
 
   /* ---- where the numbers come from ---- */
   wrap.appendChild(card('Where this comes from', null,
@@ -158,7 +162,7 @@ function viewHome() {
       'Rosters, matchups, drafts and trades are read live from ', h('b', 'Sleeper'),
       '; weekly projections are Sleeper\'s own lines re-scored through this league\'s settings; ',
       isDynasty() ? 'player and pick values are ' : 'player values are ',
-      h('b', 'FantasyCalc'), ' ', valueWord(), ' prices for a ', cfg.superflex ? 'superflex' : '1QB', ' ', String(cfg.numTeams),
+      h('b', valueSourceName()), ' ', valueWord(), ' prices for a ', cfg.superflex ? 'superflex' : '1QB', ' ', String(cfg.numTeams),
       '-team ', cfg.ppr === 1 ? 'PPR' : cfg.ppr === 0.5 ? 'half-PPR' : 'standard', ' league.')));
   return wrap;
 }
