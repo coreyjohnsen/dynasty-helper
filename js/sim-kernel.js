@@ -52,6 +52,16 @@ function drawScore(mu, sd) {
   return gammaShape(k) * (s * s / mu);
 }
 
+/** Where each seed sits in a fixed bracket, top to bottom: 1, 8, 4, 5, 2, 7, 3, 6 for eight slots.
+ *  Neighbours play each other and the winners of neighbouring games meet next. Seeds past the
+ *  size of the field are byes. */
+function fixedSlots(teams) {
+  const size = 1 << Math.ceil(Math.log2(Math.max(2, teams)));
+  let order = [1];
+  while (order.length < size) { const m = order.length * 2 + 1; order = order.flatMap(x => [x, m - x]); }
+  return order;
+}
+
 /* One simulation, playable in slices. step(k) plays the next k seasons; the generator is put
    back before and saved after every slice, so whatever else draws random numbers between
    slices (a redraw, say) cannot change the result. */
@@ -218,6 +228,33 @@ function createSimRun(job) {
       const byes = (1 << Math.ceil(Math.log2(Math.max(2, playoffTeams)))) - playoffTeams;
       if (byes > 0) round.slice(0, byes).forEach(i => acc.bye[i]++);
       let pwk = regEnd + 1;
+      if (!job.reseed) {
+        /* A fixed bracket, which is Sleeper's default: every seed has a slot and winners move
+           up the page. With six teams that is 1 against whoever wins 4 v 5 and 2 against
+           whoever wins 3 v 6, whatever else happened. */
+        let cur = fixedSlots(playoffTeams).map(sd => sd <= field.length ? field[sd - 1] : -1);
+        let semiDone = false;
+        while (cur.length > 1) {
+          if (!semiDone && cur.length <= 4) { semiDone = true; cur.forEach(i => { if (i >= 0) acc.semi[i]++; }); }
+          if (cur.length === 2 && cur[0] >= 0 && cur[1] >= 0) {
+            acc.final[cur[0]]++; acc.final[cur[1]]++; acc.finalVs[cur[0] * n + cur[1]]++; acc.finalVs[cur[1] * n + cur[0]]++;
+          }
+          roundNo++;
+          const nx = [];
+          for (let k = 0; k < cur.length; k += 2) {
+            const a = cur[k], b = cur[k + 1];
+            if (a < 0 || b < 0) { nx.push(a < 0 ? b : a); continue; }
+            const aWins = score(a, pwk) >= score(b, pwk);
+            const win = aWins ? a : b, lose = aWins ? b : a;
+            acc.knockedBy[lose * n + win]++; acc.poWins[win]++;
+            exit[lose] = roundNo;
+            nx.push(win);
+          }
+          cur = nx; pwk++;
+        }
+        champ = cur[0];
+      } else {
+      /* Re-seeding, for leagues that ask for it: each round pairs the best seed left with the worst. */
       const play = (list, wk) => {
         const nx = [];
         const arr = list.slice();
@@ -245,6 +282,7 @@ function createSimRun(job) {
       if (round.length === 2) { acc.finalVs[round[0] * n + round[1]]++; acc.finalVs[round[1] * n + round[0]]++; }
       while (round.length > 1) { round = play(round, pwk); pwk++; }
       champ = round[0];
+      }
       if (champ !== undefined) { acc.title[champ]++; exit[champ] = roundNo + 1; }
       }
 

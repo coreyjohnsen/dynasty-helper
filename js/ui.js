@@ -637,16 +637,16 @@ function weeklyBars(items, opts) {
 /* ================= playoff bracket ================= */
 function bracketView(sim) {
   const cols = sim.bracket.map((round, ri) => {
-    const cards = [];
+    const cards = [], at = [];     // at[i]: where card i sits in the bracket, so byes and games interleave
     if (round.byes && round.byes.length) {
-      round.byes.forEach(r => cards.push(h('div', {
+      round.byes.forEach(r => { at.push(round.byePos ? round.byePos[r.rosterId] : -1); cards.push(h('div', {
         style: {
           border: '1px dashed var(--border-strong)', borderRadius: 'var(--r-sm)', padding: '8px 10px',
           background: 'var(--surface-2)', display: 'grid', gap: '2px'
         }
       },
         h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, h('span.tag', ord(r.seed)), teamFace(r.team, 22), h('b.tiny', r.team.name)),
-        h('div.tiny.muted', 'First-round bye'))));
+        h('div.tiny.muted', 'First-round bye'))); });
     }
     round.games.forEach(g => {
       const side = (r, pts, top, won) => h('div.row', {
@@ -669,8 +669,12 @@ function bracketView(sim) {
         `<b>${esc(g.win.team.name)}</b> by ${fmt(g.margin, 1)}<br>` +
         (g.aTop ? `${esc(g.a.team.short)} best: ${esc(g.aTop.name)} ${fmt(g.aTop.pts, 1)}<br>` : '') +
         (g.bTop ? `${esc(g.b.team.short)} best: ${esc(g.bTop.name)} ${fmt(g.bTop.pts, 1)}` : ''));
-      cards.push(cardEl);
+      at.push(g.pos === undefined ? 1e3 : g.pos); cards.push(cardEl);
     });
+    if (at.some(x => x >= 0)) {
+      const ord2 = cards.map((c, i) => i).sort((x, y) => at[x] - at[y]);
+      const sorted = ord2.map(i => cards[i]); cards.length = 0; sorted.forEach(c => cards.push(c));
+    }
     return h('div', { style: { display: 'flex', flexDirection: 'column', justifyContent: 'space-around', gap: '10px', minWidth: '188px' } },
       h('div.tiny.muted', { style: { fontWeight: 660, textTransform: 'uppercase', letterSpacing: '.05em' } }, round.name),
       cards);
