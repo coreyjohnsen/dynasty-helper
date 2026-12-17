@@ -70,7 +70,7 @@ function simDesk(weeks, isReplay) {
         h('span.smode-ic', ico(m.ic)), h('span.smode-t', m.t)))),
     h('div.simctl',
       SimUI.mode === 'week' ? h('label.fld', 'Week', h('select', { onchange: e => { SimUI.week = +e.target.value; SimUI.res = null; render(); } },
-        weeks.map(w => h('option', { value: w, selected: w === SimUI.week }, 'Week ' + w + (w <= S.lastWeek ? ' (played)' : ''))))) : null,
+        weeks.map(w => h('option', { value: w, selected: w === SimUI.week }, weekName(w) + (w <= S.lastPlayed ? ' (played)' : ''))))) : null,
       isReplay ? null : h('label.fld', 'Simulations', h('select', { onchange: e => { SimUI.n = +e.target.value; SimUI.res = null; render(); } },
         [1000, 2000, 5000, 10000].map(n => h('option', { value: n, selected: n === SimUI.n }, kfmt(n))))),
       h('button.btn.pri.simrun', { onclick: run, disabled: !isReplay && SimUI.running }, isReplay ? '▶ Play the season' : SimUI.running ? 'Simulating... ' + Math.round(SimUI.pct * 100) + '%' : 'Run simulation'),
@@ -84,10 +84,17 @@ function simEmpty(title, text) {
 }
 
 function viewSim() {
+  // a finished season has no odds left to work out: show how it ended instead
+  if (S.phase === 'offseason') return simRecapView();
   const wrap = h('div.grid');
-  const firstOpen = Math.min(S.lastWeek + 1, S.regEnd);
-  if (SimUI.week === null) SimUI.week = firstOpen;
-  const weeks = []; for (let w = 1; w <= S.regEnd; w++) weeks.push(w);
+  const weeks = weekChoices();
+  if (SimUI.week === null || !weeks.includes(SimUI.week)) SimUI.week = nextWeek();
+  if (S.phase === 'playoffs' && S.po && S.po.real) {
+    wrap.appendChild(h('div.card', h('div.bd', h('div.tiny.sec', { style: { lineHeight: 1.55 } },
+      h('b', 'The playoffs are on. '), 'Rounds already decided are locked in; the odds below play out only what is left of the real bracket, from the teams still alive in it.'))));
+    const br = bracketCard({ title: 'Playoff bracket' });
+    if (br) wrap.appendChild(br);
+  }
   const isReplay = SimUI.mode === 'replay';
   wrap.appendChild(simDesk(weeks, isReplay));
 
@@ -112,7 +119,7 @@ function simGameCard(res, a, b) {
   const A = S.teamById[a], B = S.teamById[b];
   const ra = res.by[a], rb = res.by[b];
   if (!A || !B || !ra || !rb) return null;
-  const wk = res.onlyWeek, played = wk <= S.lastWeek, isLive = wk === S.liveWeek;
+  const wk = res.onlyWeek, played = wk <= S.lastPlayed, isLive = wk === S.liveWeek;
   const actual = (played || isLive) ? (S.matchups[wk] || []) : [];
   const ga = isLive ? { points: liveRoster(A, wk).total } : actual.find(m => m.roster_id === a);
   const gb = isLive ? { points: liveRoster(B, wk).total } : actual.find(m => m.roster_id === b);
@@ -139,7 +146,7 @@ function simGameCard(res, a, b) {
 function simWeekView(res) {
   const wrap = h('div.grid');
   const games = (schedule()[res.onlyWeek - 1] || []);
-  const played = res.onlyWeek <= S.lastWeek;
+  const played = res.onlyWeek <= S.lastPlayed;
   if (!games.length) return card('Week ' + res.onlyWeek, null, h('div.empty', 'No matchups found for this week.'));
   wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(320px,100%),1fr))' } },
     games.map(([a, b]) => simGameCard(res, a, b)).filter(Boolean)));
@@ -219,11 +226,12 @@ function simSeasonView(res) {
   wrap.appendChild(simPodium(rows));
   wrap.appendChild(h('div.kstrip',
     kpi('Most likely champion', champ.t.name, pct(champ.s.title, 1) + ' of simulations'),
-    kpi('Weeks simulated', `${Math.min(S.lastWeek + 1, S.regEnd)}–${S.regEnd}`, S.lastWeek ? `weeks 1–${S.lastWeek} are actual results` : 'full season'),
+    S.lastPlayed >= S.regEnd ? kpi('Weeks simulated', S.po && S.po.real ? `${Math.max(S.lastPlayed + 1, S.poStart)}–${S.poEnd}` : 'the bracket', 'the regular season is over')
+      : kpi('Weeks simulated', `${Math.min(S.lastWeek + 1, S.regEnd)}–${S.regEnd}`, S.lastWeek ? `weeks 1–${S.lastWeek} are actual results` : 'full season'),
     kpi('Playoff field', String(res.playoffTeams), 'teams make the bracket'),
     kpi('Tightest race', rows.slice().sort((a, b) => Math.abs(a.s.playoff - .5) - Math.abs(b.s.playoff - .5))[0].t.name, 'closest to a coin flip'),
     biggest ? kpi('Biggest game left', biggest.a.team.short + ' v ' + biggest.b.team.short,
-      pct(biggest.swing, 0) + ' playoff swing · week ' + biggest.week) : null,
+      pct(biggest.swing, 0) + (biggest.bracket ? ' title swing · week ' : ' playoff swing · week ') + biggest.week) : null,
     lucky && Math.abs(lucky.s.luck) > 0.05 ? kpi('Kindest schedule', lucky.t.name, sgn(lucky.s.luck, 2) + ' wins vs. all-play')
       : kpi('Runs', kfmt(res.n), res.ms + ' ms')
   ));
@@ -273,3 +281,31 @@ function simSeasonView(res) {
   return wrap;
 }
 
+
+/* ================= the finished season =================
+   With nothing left to play there is nothing to simulate. This is the page that takes the simulator's place once the
+   season is over: how the bracket went, where every team finished, and what that did to the next rookie draft. */
+function simRecapView() {
+  const wrap = h('div.grid');
+  const me = S.teamById[S.myRosterId];
+  const recap = seasonRecapCard(me, { noLinks: true });
+  if (recap) wrap.appendChild(recap);
+  const br = bracketCard({ title: 'Final bracket', all: true, noOdds: true });
+  if (br) wrap.appendChild(br);
+  else wrap.appendChild(card('Playoff bracket', null, h('div.empty', 'Sleeper has no bracket for this league, so there is no playoff result to show. The table below is the regular season.')));
+
+  const rows = finalPlaces();
+  const dn = S.draftNext;
+  wrap.appendChild(card('Final standings', 'champion first, then the rest of the bracket, then everyone else by record',
+    table([
+      { k: 'pl', h: '#', num: true, sortable: false, f: r => h('b.mono', r.place) },
+      { k: 'name', h: 'Team', sort: r => r.t.name, f: r => isNarrow() ? teamLine(r.t, 24) : teamCell(r.t) },
+      { k: 'res', h: 'Playoffs', sortable: false, f: r => statusTag(r.t.rosterId) },
+      { k: 'rec', h: 'Record', sort: r => r.t.wins, f: r => `${r.t.wins}-${r.t.losses}${r.t.ties ? '-' + r.t.ties : ''}` },
+      { k: 'pf', prio: 2, h: 'PF', num: true, sort: r => r.t.fpts, f: r => fmt(r.t.fpts, 1) },
+      isDynasty() && dn ? { k: 'dr', prio: 2, h: 'Draft slot', num: true, sort: r => dn.slotOf[r.t.rosterId] || 99, f: r => dn.slotOf[r.t.rosterId] ? h('span.mono', '1.' + String(dn.slotOf[r.t.rosterId]).padStart(2, '0')) : '—' } : null
+    ].filter(Boolean), rows, { sortKey: 'pl', sortDir: 1 })));
+  const dord = draftOrderCard();
+  if (dord) wrap.appendChild(dord);
+  return wrap;
+}

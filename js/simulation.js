@@ -37,6 +37,34 @@ function buildWeeklyStarters(teams, weeks, rosterFor, live) {
   });
   return out;
 }
+/** The real playoff bracket as plain data for the kernel (team indexes, not roster ids). Games with a result carry
+ *  it in `win`; the first round that still has an undecided game between two known teams feeds the leverage list. */
+function poJob(idOf, levGames) {
+  const po = S.po;
+  if (!po || !po.real || !po.field.length) return null;
+  const ix = (rid) => (rid === null || rid === undefined || idOf[rid] === undefined) ? -1 : idOf[rid];
+  const actual = {};
+  po.rounds.forEach(rd => rd.weeks.forEach(w => { if (w <= S.lastPlayed) actual[w] = S.teams.map(t => poPoints(t.rosterId, w)); }));
+  let levRound = null;
+  const rounds = po.rounds.map(rd => ({
+    r: rd.r, weeks: rd.weeks,
+    games: rd.games.map(g => {
+      const out = {
+        id: g.id, p: g.p || 0, main: g.main ? 1 : 0, a: ix(g.a), b: ix(g.b),
+        af: g.af ? g.af.m : -1, ak: g.af ? g.af.kind : '', bf: g.bf ? g.bf.m : -1, bk: g.bf ? g.bf.kind : '',
+        win: ix(g.winner), lev: -1
+      };
+      // the next undecided round with a game between two known teams is the one whose results the leverage list weighs
+      if (g.winner === null && g.a !== null && g.b !== null && out.a >= 0 && out.b >= 0 && (levRound === null || levRound === rd.r)) {
+        levRound = rd.r;
+        out.lev = levGames.length;
+        levGames.push({ week: rd.weeks.find(w => w > S.lastPlayed) || rd.weeks[0], a: g.a, b: g.b });
+      }
+      return out;
+    })
+  }));
+  return { rounds, actual, field: po.field.map(ix).filter(i => i >= 0), byes: po.byes.map(ix).filter(i => i >= 0), final: po.final ? po.final.id : -1 };
+}
 /** Read the league into a plain-data job (no functions, no page objects) that the kernel can play anywhere. */
 function prepareSim(nSims, opts) {
   opts = opts || {};
@@ -44,7 +72,7 @@ function prepareSim(nSims, opts) {
   const sched = schedule();
   const overrides = opts.overrides || null; // rosterId -> array of player objects
   const rosterFor = (t) => (overrides && overrides[t.rosterId]) ? overrides[t.rosterId] : activePlayers(t);
-  const fromWeek = opts.fromWeek || (S.lastWeek + 1);
+  const fromWeek = opts.fromWeek || ((S.lastPlayed || S.lastWeek) + 1);
   const onlyWeek = opts.onlyWeek || null;
   const settings = S.league.settings || {};
   const playoffTeams = Math.min(settings.playoff_teams || 6, n);
@@ -55,7 +83,7 @@ function prepareSim(nSims, opts) {
 
   const weekList = [];
   if (onlyWeek) weekList.push(onlyWeek);
-  else { for (let w = fromWeek; w <= S.regEnd + 4; w++) weekList.push(w); }
+  else { for (let w = fromWeek; w <= Math.max(S.regEnd + 4, S.poEnd || 0); w++) weekList.push(w); }
   const starters = buildWeeklyStarters(teams, weekList, rosterFor, true);
   const fallbackWk = weekList[0];
 
@@ -73,13 +101,15 @@ function prepareSim(nSims, opts) {
       });
     }
   }
+  // the league's real bracket, when Sleeper has drawn one: decided games stay decided, the rest are played from it
+  const po = !onlyWeek ? poJob(idOf, levGames) : null;
   const levWeek = levGames.length ? levGames[0].week : null;
   const nG = levGames.length;
 
   const seed = opts.seed !== undefined ? opts.seed : ((Math.random() * 4294967296) >>> 0);
   const job = {
     nSims, seed, n, idOf, sched, fromWeek, onlyWeek, regEnd: S.regEnd, playoffTeams, divOf, nDiv,
-    baseW, baseP, starters, fallbackWk, levGames, nG
+    baseW, baseP, starters, fallbackWk, levGames, nG, po
   };
   return { job, teams, levWeek };
 }
@@ -137,13 +167,15 @@ function finishSim(prep, acc) {
       swing: rate(poW, nw) === null || rate(poL, nl) === null ? 0 : rate(poW, nw) - rate(poL, nl),
       titleSwing: rate(tiW, nw) === null || rate(tiL, nl) === null ? 0 : rate(tiW, nw) - rate(tiL, nl)
     });
+    // everyone left in a bracket is already a playoff team, so there the title is what a game moves
+    const bySwing = (x) => job.po ? Math.abs(x.titleSwing) : Math.abs(x.swing);
     const a = mk(A, L.poAw, L.poAl, L.tiAw, L.tiAl, L.nA, L.nB);
     const b = mk(B, L.poBw, L.poBl, L.tiBw, L.tiBl, L.nB, L.nA);
     return {
       week: g.week, a, b, runs: L.nA + L.nB, nA: L.nA, nB: L.nB,
       // one side of the split is too rare to read, so neither side has a swing
       thin: L.nA < LEV_MIN || L.nB < LEV_MIN, minRuns: LEV_MIN,
-      swing: Math.max(Math.abs(a.swing), Math.abs(b.swing))
+      swing: Math.max(bySwing(a), bySwing(b)), bracket: !!job.po
     };
   }).sort((x, y) => y.swing - x.swing || x.week - y.week);
   return {

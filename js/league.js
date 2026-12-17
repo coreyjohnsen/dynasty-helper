@@ -19,6 +19,7 @@ function resetLeagueState(leagueId) {
   const other = S.leagueId !== leagueId;
   S._fa = null; S._slotDemand = null; S._depth = null; S._live = null; S._wpPath = null; S._sched = null; S._trades = null;
   S._sig = null; S._tl = null; S._short = {}; S._wsAsked = {}; S.sim = null; S.weekScores = {};
+  S.po = null; S.draftNext = null; S.nextLeague = null; S.phase = 'pre'; S.seasonOver = false; S.lastPlayed = 0;
   WSTATS.pts = {}; WSTATS.state = {}; WSTATS.inflight = {}; WSTATS.err = {};
   PSRC.data = {}; PSRC.status = {}; PSRC.pending = {}; PSRC.espnMap = null; PSRC.espnScale = {};
   if (!other) return;
@@ -57,7 +58,10 @@ async function loadLeague(leagueId, onStep) {
   const pEspn = loadEspnInjuries().catch(e => ({ d: null, at: null, state: 'down', error: String(e && e.message || e) }));
   const pVals = loadValues(S.cfg);
   const pRd = loadRedraftValues(S.cfg);
-  const weeks = []; for (let w = 1; w <= S.regEnd + 4; w++) weeks.push(w);
+  // the regular season, then every week a playoff round can be played in
+  const weeks = []; for (let w = 1; w <= Math.min(18, Math.max(poLayout(league, 0).end, S.regEnd + 4)); w++) weeks.push(w);
+  const pBracket = Promise.all([sl(`/league/${leagueId}/winners_bracket`).catch(() => null), sl(`/league/${leagueId}/losers_bracket`).catch(() => null)]);
+  pBracket.catch(() => { });
   const pMatch = Promise.all(weeks.map(w => sl(`/league/${leagueId}/matchups/${w}`).catch(() => null)));
   const pSched = loadNflSchedule(S.season);
   const txWeeks = []; for (let w = 1; w <= 18; w++) txWeeks.push(w);
@@ -88,12 +92,28 @@ async function loadLeague(leagueId, onStep) {
     const m = S.matchups[w];
     if (m && m.some(x => (x.points || 0) > 0) && weekFinished(w)) S.lastWeek = w;
   }
+  S.lastPlayed = S.lastWeek;
   S.liveWeek = null;
   for (let w = S.lastWeek + 1; w <= S.regEnd; w++) {
     if (weekStarted(w) && !weekFinished(w)) { S.liveWeek = w; break; }
     if (weekStarted(w)) continue;
     break;
   }
+  // once the regular season is done the playoff weeks follow the same way: played, being played, or still to come
+  const [winnersRaw, losersRaw] = await pBracket;
+  S._bracketRaw = [winnersRaw, losersRaw];
+  buildPlayoffs(winnersRaw, losersRaw);          // reads the layout first so the weeks below are the right ones
+  if (S.lastWeek >= S.regEnd) {
+    for (let w = S.poStart; w <= S.poEnd; w++) {
+      const m = S.matchups[w];
+      if (!m || !m.length) break;
+      if (m.some(x => (x.points || 0) > 0) && weekFinished(w)) { S.lastPlayed = w; continue; }
+      if (weekStarted(w) && !weekFinished(w)) S.liveWeek = w;
+      break;
+    }
+    buildPlayoffs(winnersRaw, losersRaw);        // again, now that it is known which of those weeks are over
+  }
+  settlePhase();
   S.weekScores = {};
   const pLive = S.liveWeek ? ensureWeekScores(S.liveWeek) : null;
 
@@ -102,6 +122,8 @@ async function loadLeague(leagueId, onStep) {
   (await pDrafts).forEach(([d, r]) => {
     if (r) { S.draftMeta[d.draft_id] = r[0] || d; S.draftPicks[d.draft_id] = r[1] || []; } else S.draftPicks[d.draft_id] = [];
   });
+
+  computeNextDraft();                  // Sleeper's order for the next rookie draft, or the one the results make
 
   step('Loading transactions...', 0.86);
   const txs = await pTx;
@@ -301,7 +323,7 @@ function applyProjections() {
     p.projSeason = sum(all);
     p.projGames = all.length;
     const rest = [];
-    for (let k = Math.max(1, S.lastWeek + 1); k <= S.regEnd; k++) if (w[k]) rest.push(w[k].p);
+    for (let k = Math.max(1, S.lastPlayed + 1); k <= S.horizon; k++) if (w[k]) rest.push(w[k].p);
     p.ppg = rest.length ? mean(rest) : mean(all);
     // in a redraft league the two timelines are the same one, so the future
     // projection has to follow the real weekly lines rather than the value curve
@@ -413,7 +435,8 @@ function computeStrength() {
 
   // ---- blended power ----
   const gp = teams.length ? Math.max(...teams.map(t => t.gp || 0)) : 0;
-  const wActual = clamp(gp / 9, 0, 0.62);
+  // a finished season says less about next year's rosters than a season in progress says about this year's
+  const wActual = clamp(gp / 9, 0, S.phase === 'offseason' && isDynasty() ? 0.3 : 0.62);
   S.blendW = wActual; S.gamesPlayed = gp;
   const zProj = zscores(teams.map(t => t.now));
   const zAvg = gp ? zscores(teams.map(t => t.avgPts || 0)) : teams.map(() => 0);
@@ -453,7 +476,7 @@ function computeStrength() {
 function schedule() {
   if (S._sched) return S._sched;
   const out = [];
-  for (let w = 1; w <= S.regEnd; w++) {
+  const pairs = (w) => {
     const ms = S.matchups[w];
     const games = [];
     if (ms) {
@@ -461,9 +484,10 @@ function schedule() {
       ms.forEach(m => { if (m.matchup_id !== null && m.matchup_id !== undefined) (g[m.matchup_id] = g[m.matchup_id] || []).push(m.roster_id); });
       for (const k in g) if (g[k].length === 2) games.push(g[k]);
     }
-    out.push(games);
-  }
-  // synthetic round-robin fallback for any week Sleeper gave us nothing for
+    return games;
+  };
+  for (let w = 1; w <= S.regEnd; w++) out.push(pairs(w));
+  // synthetic round-robin fallback for any regular-season week Sleeper gave us nothing for
   const ids = S.teams.map(t => t.rosterId);
   if (ids.length % 2 === 0) {
     for (let w = 0; w < out.length; w++) {
@@ -475,6 +499,8 @@ function schedule() {
       out[w] = g;
     }
   }
+  // the playoff weeks hold only the games Sleeper has actually drawn: nobody invents a bracket matchup
+  for (let w = S.regEnd + 1; w <= (S.poEnd || S.regEnd); w++) out.push(pairs(w));
   S._sched = out; return out;
 }
 

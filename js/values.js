@@ -445,7 +445,7 @@ function weekOfDate(dateStr) {
   return cw + Math.max(0, Math.round((t - Date.now()) / WEEK_MS));
 }
 /** The next week still to be played — the one an injury is measured from. */
-function injCurrentWeek() { return S.liveWeek || (S.lastWeek + 1); }
+function injCurrentWeek() { return S.liveWeek || ((S.lastPlayed || S.lastWeek) + 1); }
 
 /** ESPN's feed, tolerant of its shape: team groups holding entries, or a flat list. */
 function parseEspnInjuries(j) {
@@ -567,7 +567,8 @@ function injuryProfile(p, espn) {
   }
   if (!season && R > 40) { season = true; }
   const seasonEnd = season || R > S.regEnd + 4;
-  const wkLabel = seasonEnd ? 'Season' : 'Wk ' + R;
+  // with the season over there is no week to count to: whatever is still wrong with him is an off-season problem
+  const wkLabel = S.phase === 'offseason' ? 'Offseason' : seasonEnd ? 'Season' : 'Wk ' + R;
   const srcText = src === 'espn' ? 'ESPN\'s estimated return' : src === 'note' ? 'From the injury report wording' : 'Typical for ' + (body ? 'a ' + String(body).toLowerCase() + ' injury' : 'this designation');
   return Object.assign(base, {
     kind: 'long', R: seasonEnd ? 99 : R, s, src, season: seasonEnd, retDate, label: wkLabel,
@@ -590,13 +591,13 @@ function availability(p, wk) {
 /** Expected share of the regular season still to play that he is available for. */
 function availRest(p) {
   const cw = injCurrentWeek(); let n = 0, tot = 0;
-  for (let k = cw; k <= S.regEnd; k++) { tot += availability(p, k); n++; }
+  for (let k = cw; k <= (S.horizon || S.regEnd); k++) { tot += availability(p, k); n++; }
   return n ? tot / n : 1;
 }
 /** Expected games he misses between now and the end of the regular season. */
 function gamesMissed(p) {
   const cw = injCurrentWeek(); let miss = 0;
-  for (let k = cw; k <= S.regEnd; k++) if (!onBye(p, k)) miss += 1 - availability(p, k);
+  for (let k = cw; k <= (S.horizon || S.regEnd); k++) if (!onBye(p, k)) miss += 1 - availability(p, k);
   return miss;
 }
 
@@ -615,7 +616,7 @@ function availOne(p, ctx) {
   if (!ctx.on || !p.inj || ctx.cw > S.regEnd + 4) { p.ppg = p.ppgLegacy; p.flat = undefined; p.injFactor = 1; return e; }
   if (p.wk) {
     const lines = [];
-    for (let k = Math.max(1, S.lastWeek + 1); k <= S.regEnd; k++) if (p.wk[k]) lines.push(p.wk[k].p * availability(p, k));
+    for (let k = Math.max(1, (S.lastPlayed || S.lastWeek) + 1); k <= (S.horizon || S.regEnd); k++) if (p.wk[k]) lines.push(p.wk[k].p * availability(p, k));
     if (lines.length) p.ppg = mean(lines);
     else { const all = []; for (let k = 1; k <= 18; k++) if (p.wk[k]) all.push(p.wk[k].p); p.ppg = mean(all) * availRest(p); }
     p.flat = undefined;
@@ -738,16 +739,19 @@ function pickValueAtSlot(season, round, slot, nTeams) {
   }
   return Math.max(1, Math.round(v));
 }
+/** The season whose finish is still undecided, which is what a pick's distance is measured from. Once the season
+ *  is over its finish is known, so the next year's picks are one step closer than they were a month earlier. */
+function pickBaseYear() { return (+S.season || new Date().getFullYear()) + (S.phase === 'offseason' ? 1 : 0); }
 /** How much a pick season leans on where a roster is heading rather than where it is. */
 function futureWeightFor(season) {
-  const yearsOut = Math.max(0, (season || 0) - (S.season || new Date().getFullYear()));
+  const yearsOut = Math.max(0, (season || 0) - pickBaseYear());
   return clamp(0.25 + 0.25 * yearsOut, 0.25, 1);
 }
 /** Expected finishing positions for the season a pick lands in — continuous, and
  *  shrunk toward mid-table because strength only partly predicts where you land. */
 function finishRanksFor(season, nowArr, futArr) {
   const w = futureWeightFor(season);
-  const yearsOut = Math.max(0, (season || 0) - (S.season || new Date().getFullYear()));
+  const yearsOut = Math.max(0, (season || 0) - pickBaseYear());
   const rho = finishRho(yearsOut);
   const N = S.cfg.actualTeams || nowArr.length;
   const zN = zscores(nowArr), zF = zscores(futArr);
@@ -762,8 +766,18 @@ function pickPricer(overrides) {
   const futArr = teams.map(t => (overrides && overrides[t.rosterId]) ? overrides[t.rosterId].futureRoster : t.futureRoster);
   const cache = {};
   const N = S.cfg.actualTeams || teams.length;
+  const known = S.draftNext && S.draftNext.slotOf ? S.draftNext : null;
   return function price(pk) {
     const y = pk.season;
+    // the order of the next draft is settled, so a pick in it has a slot, not an expected one
+    const fixed = known && known.season === y ? known.slotOf[pk.origRosterId] : undefined;
+    if (fixed !== undefined) {
+      return {
+        value: pickValueAtSlot(y, pk.round, fixed, N),
+        slot: fixed, slotExact: fixed, rank: N - fixed + 1,
+        tier: tierWordForSlot(fixed, N), settled: true
+      };
+    }
     if (!cache[y]) cache[y] = finishRanksFor(y, nowArr, futArr);
     const i = idx[pk.origRosterId];
     const rank = i === undefined ? (teams.length + 1) / 2 : cache[y][i];

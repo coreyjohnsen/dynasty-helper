@@ -233,10 +233,9 @@ function render() {
   const fmtStr = `${cfg.superflex ? 'Superflex' : '1QB'} · ${cfg.actualTeams}-team · ${cfg.ppr === 1 ? 'PPR' : cfg.ppr === 0.5 ? 'Half-PPR' : 'Standard'}`;
   const top = h('div.topbar',
     h('div', h('div.lg', S.league.name), h('div.sub', fmtStr + ' · ' + S.season + ' · '
-      + (S.liveWeek ? 'week ' + S.liveWeek + ' in progress' : S.lastWeek ? 'through week ' + S.lastWeek : 'preseason'))),
+      + phaseLine())),
     h('div.grow'),
-    S.liveWeek ? h('span.live', h('i'), 'Week ' + S.liveWeek)
-      : h('span.live.idle', h('i'), S.lastWeek >= S.regEnd ? 'Playoffs' : 'Week ' + Math.min(S.week, S.regEnd)),
+    statusPill(),
     shareMenu(),
     settingsMenu()
   );
@@ -313,7 +312,20 @@ function splash() {
   const status = h('div.tiny.muted.sp-status', { style: { minHeight: '18px' } });
   const bar = h('div.loadbar', h('i'));
   const inp = h('input', { style: { width: '100%' }, value: LS.get('last', '') });
-  const seasonSel = h('select', [String(new Date().getFullYear()), String(new Date().getFullYear() - 1)].map(y => h('option', { value: y }, y)));
+  /* The season to look a username up in. Sleeper starts next year's leagues after the playoffs, so for a while the
+     calendar year and the season people are actually playing disagree; Sleeper's own state says which is which. */
+  const seasonSel = h('select');
+  const fillSeasons = (cur, prev) => {
+    clear(seasonSel);
+    [cur, prev].filter((y, i, a) => y && a.indexOf(y) === i).forEach(y => seasonSel.appendChild(h('option', { value: y }, y)));
+  };
+  fillSeasons(String(new Date().getFullYear()), String(new Date().getFullYear() - 1));
+  sl('/state/nfl').then(st => {
+    if (!st) return;
+    const cur = String(st.league_season || st.season || '');
+    const prev = String(st.previous_season || (cur ? +cur - 1 : ''));
+    if (cur) fillSeasons(cur, prev);
+  }).catch(() => { });
   const list = h('div', { style: { display: 'grid', gap: '6px', marginTop: '10px' } });
   const go = h('button.btn.pri', { style: { width: '100%', minHeight: '42px', fontSize: '14px' } }, 'Load league');
 
@@ -327,11 +339,17 @@ function splash() {
       setStatus('Looking up ' + v + '...', .2);
       const u = await sl('/user/' + encodeURIComponent(v));
       if (!u) throw new Error('No Sleeper user named "' + v + '".');
-      const lgs = await sl(`/user/${u.user_id}/leagues/nfl/${seasonSel.value}`);
+      // in the off-season the newest year may have no leagues yet; the one before it is where the league still is
+      let lgs = null, usedSeason = seasonSel.value;
+      const tryOrder = [seasonSel.value].concat($$('option', seasonSel).map(o => o.value).filter(y => y !== seasonSel.value));
+      for (const y of tryOrder) {
+        const got = await sl(`/user/${u.user_id}/leagues/nfl/${y}`);
+        if (got && got.length) { lgs = got; usedSeason = y; break; }
+      }
       if (!lgs || !lgs.length) throw new Error('No ' + seasonSel.value + ' NFL leagues found for ' + v + '.');
       S.me = u.user_id; LS.set('me', u.user_id);
       setStatus('Pick a league', 0);
-      clear(list).appendChild(h('div.tiny.muted', { style: { marginTop: '4px' } }, lgs.length + ' league' + (lgs.length > 1 ? 's' : '') + ' for ' + (u.display_name || v)));
+      clear(list).appendChild(h('div.tiny.muted', { style: { marginTop: '4px' } }, lgs.length + ' league' + (lgs.length > 1 ? 's' : '') + ' for ' + (u.display_name || v) + (usedSeason !== seasonSel.value ? ' (' + usedSeason + ' season)' : '')));
       lgs.forEach(l => list.appendChild(h('button.btn.lgpick', {
         onclick: async () => { LS.set('last', l.league_id); go.disabled = true; clear(list); await boot(l.league_id, setStatus); }
       },

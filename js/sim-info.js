@@ -35,7 +35,7 @@ function simInfoSections() {
       [h('b', String(F.n)), ' teams, ', h('b', String(F.playoffTeams)), ' make the playoffs'
         + (F.byes > 0 ? ', so the top ' + F.byes + (F.byes === 1 ? ' seed gets' : ' seeds get') + ' a first-round bye.' : ', with no byes.')],
       F.over
-        ? ['The regular season (through week ' + F.regEnd + ') is over, so only the playoff bracket is simulated.']
+        ? ['The regular season (through week ' + F.regEnd + ') is over, so only the playoff bracket is simulated: rounds already decided stay as they were played and only the games left are drawn.']
         : ['Weeks 1 to ' + F.lastWeek + ' are real results and are locked in. Simulation starts at ', h('b', 'week ' + F.first), ' and runs through week ' + F.regEnd + ', then the bracket.'],
       F.divisions ? ['Your league uses divisions, so division winners are seeded ahead of everyone else.'] : null,
       ['Injury return dates are ', h('b', INJ.enabled() ? 'on' : 'off'), ' (change this in settings). ' + (INJ.enabled()
