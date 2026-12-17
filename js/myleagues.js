@@ -8,15 +8,15 @@ const MyLgUI = { data: null, loading: false, err: null, for: null };
 
 async function loadMyLeagues() {
   if (MyLgUI.loading) return;
-  const me = S.teamById[S.myRosterId]; if (!me || !me.ownerId) { MyLgUI.err = 'No Sleeper account is attached to your team.'; return; }
-  const uid = me.ownerId, key = S.leagueId + '|' + uid;
+  const uid = myLeaguesUser(); if (!uid) { MyLgUI.err = 'No Sleeper account is attached to your team.'; return; }
+  const key = S.leagueId + '|' + uid;
   MyLgUI.loading = true; MyLgUI.err = null; MyLgUI.for = key;
   try {
     const leagues = (await sl('/user/' + uid + '/leagues/nfl/' + S.season)) || [];
     const rows = await Promise.all(leagues.map(async lg => {
       try {
         const rosters = lg.league_id === S.leagueId ? S.rosters : ((await sl('/league/' + lg.league_id + '/rosters')) || []);
-        const mine = rosters.find(r => r.owner_id === uid || (r.co_owners || []).includes(uid));
+        const mine = rosters.find(r => String(r.owner_id) === uid) || rosters.find(r => (r.co_owners || []).map(String).includes(uid));
         if (!mine) return null;
         const st = mine.settings || {};
         const pf = (r) => ((r.settings || {}).fpts || 0) + ((r.settings || {}).fpts_decimal || 0) / 100;
@@ -38,8 +38,19 @@ async function loadMyLeagues() {
   finally { MyLgUI.loading = false; if (S.view === 'myleagues') render(); }
 }
 
+/** Whose leagues these are: the Sleeper account you looked up on the start screen, which stays the same from league
+ *  to league; failing that, whoever owns the team picked as yours here. Never the other way round, so opening another
+ *  league cannot swap the person. */
+function myLeaguesUser() {
+  const saved = LS.get('me', null);
+  if (saved) return String(saved);
+  const me = S.teamById[S.myRosterId];
+  return me && me.ownerId ? String(me.ownerId) : null;
+}
 /** Load another league in place of this one, from the start screen's progress bar. */
 function switchLeague(id) {
+  // carry the person across, so the next league finds the same account's team (owned or co-owned)
+  const uid = myLeaguesUser(); if (uid) LS.set('me', uid);
   LS.set('last', id);
   S.view = 'home'; S.league = null; S._sched = null; S.sim = null;
   try { hypExit(); } catch (e) { }
@@ -50,8 +61,7 @@ function switchLeague(id) {
 
 function viewMyLeagues() {
   const wrap = h('div.grid');
-  const me = S.teamById[S.myRosterId];
-  const key = S.leagueId + '|' + (me ? me.ownerId : '');
+  const key = S.leagueId + '|' + (myLeaguesUser() || '');
   if (MyLgUI.for !== key) MyLgUI.data = null;
   if (!MyLgUI.data) {
     if (!MyLgUI.loading && !MyLgUI.err) setTimeout(loadMyLeagues, 0);

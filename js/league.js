@@ -179,7 +179,7 @@ function buildTeams() {
     const taxi = new Set((r.taxi || []).map(String));
     const ir = new Set((r.reserve || []).map(String));
     const team = {
-      rosterId: r.roster_id, ownerId: r.owner_id, teamName, userName,
+      rosterId: r.roster_id, ownerId: r.owner_id, coOwners: (r.co_owners || []).map(String), teamName, userName,
       avatar: meta.avatar || (u.avatar ? 'https://sleepercdn.com/avatars/thumbs/' + u.avatar : null),
       players, taxi, ir, division: st.division || null,
       wins: st.wins || 0, losses: st.losses || 0, ties: st.ties || 0,
