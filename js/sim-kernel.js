@@ -286,15 +286,17 @@ function createSimRun(job) {
       if (champ !== undefined) { acc.title[champ]++; exit[champ] = roundNo + 1; }
       }
 
-      /* Next year's draft order, the way most leagues run it: everyone who missed
-         the playoffs picks first, worst scoring first, and the playoff teams follow
-         in the order they went out — champion last. Points break every tie, which
-         is what the standings already do. */
+      /* Next year's draft order: everyone who missed the playoffs picks first, by the
+         league's rule (record or points for, the other breaking a tie), and the playoff
+         teams follow in the order they went out, champion last, the rule splitting
+         teams that went out in the same round. */
       {
         const miss = [], made = [];
         for (let i = 0; i < n; i++) (exit[i] >= 0 ? made : miss).push(i);
-        miss.sort((a, b) => (w[a] - w[b]) || (p[a] - p[b]));
-        made.sort((a, b) => (exit[a] - exit[b]) || (p[a] - p[b]));
+        // the league's rule (Draft Board): points for first, or record first, the other breaking a tie
+        const rule = job.draftRule === 'pf' ? ((a, b) => (p[a] - p[b]) || (w[a] - w[b])) : ((a, b) => (w[a] - w[b]) || (p[a] - p[b]));
+        miss.sort(rule);
+        made.sort((a, b) => (exit[a] - exit[b]) || rule(a, b));
         const dOrder = miss.concat(made);
         for (let sl = 0; sl < n; sl++) { acc.draftSum[dOrder[sl]] += sl + 1; acc.draftDist[dOrder[sl]][sl + 1]++; }
       }

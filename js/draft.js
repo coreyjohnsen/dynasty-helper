@@ -6,7 +6,7 @@ function viewDraft() {
   // the next rookie draft's order, once there is one to show
   const dord = draftOrderCard();
   const drafts = S.drafts.slice().sort((a, b) => (b.season - a.season) || (b.start_time || 0) - (a.start_time || 0));
-  if (!drafts.length) return wrap.appendChild(card('Drafts', null, h('div.empty', 'Sleeper reports no drafts for this league.'))), wrap;
+  if (!drafts.length) { if (dord) wrap.appendChild(dord); return wrap.appendChild(card('Drafts', null, h('div.empty', 'Sleeper reports no drafts for this league.'))), wrap; }
   // a draft that is live, or the next one coming, is what someone opening this page wants to see
   const rookieOpen = (x) => x.status !== 'complete' && x.type !== 'snake_startup' && !((x.settings || {}).rounds > 8);
   if (DraftUI.id === null || !drafts.find(d => d.draft_id === DraftUI.id)) {

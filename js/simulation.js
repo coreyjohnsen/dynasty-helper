@@ -108,7 +108,7 @@ function prepareSim(nSims, opts) {
 
   const seed = opts.seed !== undefined ? opts.seed : ((Math.random() * 4294967296) >>> 0);
   const job = {
-    nSims, seed, n, idOf, sched, fromWeek, onlyWeek, regEnd: S.regEnd, playoffTeams, reseed: settings.playoff_seed_type === 1, divOf, nDiv,
+    nSims, seed, n, idOf, sched, fromWeek, onlyWeek, regEnd: S.regEnd, playoffTeams, reseed: settings.playoff_seed_type === 1, draftRule: draftRule(), divOf, nDiv,
     baseW, baseP, starters, fallbackWk, levGames, nG, po
   };
   return { job, teams, levWeek };

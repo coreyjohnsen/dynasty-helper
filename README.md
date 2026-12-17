@@ -262,6 +262,27 @@ The app reads the season phase from Sleeper (`pre`, `regular`, `playoffs`, `offs
   league appears once Sleeper creates it.
 - A league with no bracket data still works: it falls back to the regular-season table.
 
+## Rookie draft order
+
+The Draft Board opens with the next rookie draft's order. Until Sleeper sets it, it is worked out from the
+season, by the rule picked under **Order by** (kept per league in this browser):
+
+- **Points for**: fewest points for picks first; record breaks a tie, then this season's head-to-head.
+- **Record**: worst record picks first; points for breaks a tie, then this season's head-to-head.
+
+Either way the teams that missed the playoffs pick first, and the playoff teams follow by final playoff
+position, champion last; teams that went out in the same round with no placement game between them are
+split by the same rule. Before the bracket is drawn, the playoff field is whoever would make it if the
+season ended today, and the card says the order is projected. The simulator's draft-slot odds use the
+same rule.
+
+A slot marked **Locked** cannot be changed by any result still to come. Before the regular season ends,
+that is only possible in the record order (points move every week) and in leagues without divisions: a
+team locks once it is sure to miss the playoffs and every other team is sure to finish above or below it
+on record, from each side's best and worst possible record (a possible tie on record goes to points, which
+are not known, so it never counts as sure). After the regular season every non-playoff slot locks; a
+playoff team locks once its round, and any placement game it plays, is decided.
+
 ## Draft room
 
 When the draft picked on **Draft Board** is a rookie draft that has not finished (`js/draft-room.js`), the page
@@ -304,9 +325,8 @@ blended history apart from plain FantasyCalc history so switching does not draw 
 - Rotowire's weekly projections barely differ week to week before the season
   starts; bye weeks are exact from day one, and matchup spread grows as the
   season runs.
-- Draft-pick slots assume the usual inverse-standings order (non-playoff teams
-  by record, then playoff teams by how far they got) unless Sleeper has already
-  set the order. Lottery drafts are not modelled.
+- Draft-pick slots follow the league's rule chosen on the Draft Board (see **Rookie draft order**)
+  unless Sleeper has already set the order. Lottery drafts are not modelled.
 - The suggested FAAB bid does not know what other teams need or have bid before.
 - League history counts regular-season games from each season's matchups; a season whose
   matchups Sleeper no longer serves contributes its records but no head-to-head games.
