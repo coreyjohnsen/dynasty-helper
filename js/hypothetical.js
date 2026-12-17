@@ -145,7 +145,9 @@ function hypExit() {
 const HYP_UNAFFECTED = {
   week: 'This Week is scored from games that are already happening. A hypothetical roster does not change points that have been banked, so the live totals and matchups here stay real.',
   standings: 'Active Rankings is pure results: wins, losses and points scored. A hypothetical roster cannot change games that have already been played.',
-  draft: 'The draft board is a historical record of picks that were made, so a hypothetical roster does not change it.'
+  draft: 'The draft board is a historical record of picks that were made, so a hypothetical roster does not change it.',
+  history: 'League history is the record of past seasons, so a hypothetical roster does not change it.',
+  myleagues: 'My Leagues reads your real rosters in every league, so a hypothetical roster here does not change it.'
 };
 
 /* ================= the banner on every other page ================= */

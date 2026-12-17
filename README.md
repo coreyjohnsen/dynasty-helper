@@ -4,9 +4,10 @@ Live analysis for Sleeper dynasty leagues, served as a static site at
 **[fantasylab.tools](https://fantasylab.tools)**.
 
 Rosters and values, a trade calculator, power rankings, active standings, a trade
-finder, a season simulator with a playable single-season replay, the draft board,
-stock-mode value charts, per-player pages, and a hypothetical roster sandbox that
-recomputes every page as if your moves had happened.
+finder, a season simulator with a playable single-season replay, the draft board and a
+live draft room, stock-mode value charts, per-player pages, league history, every league
+you are in side by side, and a hypothetical roster sandbox that recomputes every page as
+if your moves had happened.
 
 It works for **any** Sleeper league. Enter a username or a league ID on the first
 screen.
@@ -24,6 +25,7 @@ scripts from `js/` (see **Files**); the other files are icons and site metadata.
 | `api.sleeper.app/v1/...` | league settings, managers, rosters, weekly matchups, drafts, traded picks, transactions |
 | `api.sleeper.app/projections/...` | Rotowire weekly projections, with opponent, byes omitted |
 | `api.fantasycalc.com/values/current` | dynasty and redraft trade values, 30-day trends, draft-pick values |
+| `raw.githubusercontent.com/dynastyprocess/data/...` | DynastyProcess dynasty values, only when **Settings → Player values → Blend** is on |
 
 All three send permissive CORS headers, which is why a plain static host works.
 League format (superflex vs 1QB, team count, PPR) is detected from the league
@@ -38,6 +40,13 @@ known: those snapshots, today's price, and (dynasty only) FantasyCalc's publishe
 30 days ago, shown dashed because only its two ends are known. Nothing is filled in
 between, and longer windows appear once this browser holds history that old.
 
+**Offline.** `sw.js` is a service worker that answers every request from the network first and keeps a
+copy of the site's files and the league reads (Sleeper league, draft and user calls, FantasyCalc and
+DynastyProcess values). Only when the network does not answer does it serve that copy, so the app still
+opens with the league as this browser last saw it, and the top bar says **Offline**. Nothing is served
+from the copy while the network is up, so a deploy never mixes old and new scripts. Not registered on
+`file://`, where browsers do not allow it.
+
 **Your league data is never uploaded and there are no secrets in this repo.** Sleeper's
 API is public and read-only; the app only ever reads. The one thing that leaves the page is an
 anonymous visit count to [GoatCounter](https://www.goatcounter.com) (no cookies, no personal
@@ -51,7 +60,7 @@ untrusted. Anything built as an HTML string (tooltips) goes through `esc()` (`js
 point a name is interpolated, and `ttShow()` runs the result through `safeHtml()` (`js/ui.js`), which
 keeps only formatting tags and drops everything else. Elsewhere names are set as text. Underneath
 both, `index.html` carries a Content Security Policy (a meta tag, since Pages cannot send headers):
-scripts only from this site and GoatCounter, data only from Sleeper, FantasyCalc, ESPN and the
+scripts only from this site and GoatCounter, data only from Sleeper, FantasyCalc, DynastyProcess (GitHub), ESPN and the
 counter. If the app ever needs another host, add it to `connect-src` there or the browser will refuse
 the request.
 
@@ -109,6 +118,7 @@ so allow a few minutes before a hard refresh shows the change.
 | `site.webmanifest` | Lets the site install to a phone home screen as a standalone app. |
 | `og-image.png` | Link preview when the URL is shared. |
 | `robots.txt` | Allows indexing. Contains a commented two-line change to opt out. |
+| `sw.js` | The service worker behind offline use (see **How it works**). It has to sit at the root to cover the whole site. |
 
 `index.html` also references `/apple-touch-icon.png` and `/site.webmanifest`.
 Those resolve once hosted; if you open the file straight off disk they 404
@@ -252,6 +262,43 @@ The app reads the season phase from Sleeper (`pre`, `regular`, `playoffs`, `offs
   league appears once Sleeper creates it.
 - A league with no bracket data still works: it falls back to the regular-season table.
 
+## Draft room
+
+When the draft picked on **Draft Board** is a rookie draft that has not finished (`js/draft-room.js`), the page
+opens with it: who is on the clock, your picks left, and who should still be there at your next one. **Best
+available** lists this year's rookies (Sleeper's `years_exp` of 0) that nobody has rostered or drafted, by
+value. **The next picks** is a value mock: each team in turn takes the best value left, leaning to a position
+GM Scout says it is short at when two players are close. Pick order follows the draft's type (snake, linear,
+third-round reversal) and traded picks. While Sleeper says the draft is live the page checks for new picks
+every 15 seconds, only while you are on it. Before the NFL draft (late April) Sleeper has no incoming class,
+and the page says so. Grading picks against slot par waits until the draft is complete.
+
+## League history and My Leagues
+
+**League History** follows `previous_league_id` back through every season the league has on Sleeper
+(`js/history.js`): champions, all-time standings by manager account (not roster slot, so a team that
+changed hands is not merged with its old owner), head-to-head records with playoff meetings counted
+apart, and the highest, lowest and most lopsided weeks. It loads when the page is first opened.
+
+**My Leagues** (`js/myleagues.js`) lists every league the account you are playing as is in this season,
+your record and standing in each, and **Exposure**: the players you roster in more than one of them. Prices
+there are this league's format. **Open** loads that league in place of this one.
+
+## Waiver budgets
+
+In a league that bids for free agents (Sleeper's `waiver_type` 2), the waiver list on **Players** shows
+your budget left against the league, and a **suggested bid** for each player. It is a rule of thumb, said
+as such on the page: the points he adds to your lineup over the weeks left (60 points is a big pickup,
+up to 35% of what you have left) plus, in dynasty, his long-term price (up to 25%), shown as a range.
+
+## Value sources
+
+FantasyCalc is the default. **Settings → Player values → Blend** (dynasty only) averages each player's
+FantasyCalc value with DynastyProcess's, after putting DynastyProcess on FantasyCalc's scale using the
+top 150 players both list. Players are matched by name and position because the file has no Sleeper id;
+anyone unmatched keeps FantasyCalc's price. Picks and redraft prices stay FantasyCalc's. Stock Mode keeps
+blended history apart from plain FantasyCalc history so switching does not draw a cliff.
+
 ## Known limits
 
 - Rotowire's weekly projections barely differ week to week before the season
@@ -260,6 +307,9 @@ The app reads the season phase from Sleeper (`pre`, `regular`, `playoffs`, `offs
 - Draft-pick slots assume the usual inverse-standings order (non-playoff teams
   by record, then playoff teams by how far they got) unless Sleeper has already
   set the order. Lottery drafts are not modelled.
+- The suggested FAAB bid does not know what other teams need or have bid before.
+- League history counts regular-season games from each season's matchups; a season whose
+  matchups Sleeper no longer serves contributes its records but no head-to-head games.
 - IDP leagues load and render, but neither data source publishes IDP values, so
   those players sit at replacement level.
 - Playoff seeding follows Sleeper's default (division winners first, then best

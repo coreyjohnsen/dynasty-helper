@@ -30,6 +30,8 @@ const ICON = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
+  leagues: '<path d="m12 3.5-8.5 4.6L12 12.7l8.5-4.6z"/><path d="m3.5 12.2 8.5 4.6 8.5-4.6"/><path d="m3.5 16.2 8.5 4.6 8.5-4.6"/>',
   share: '<path d="M12 15V4M8 7.5 12 3.5l4 4"/><path d="M5 12v6.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12"/>'
 };
 /* a small GitHub mark that links to the repository */
@@ -47,6 +49,7 @@ const MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rota
 const VIEWS = [
   { k: 'home', ic: 'home', label: 'Home', grp: 'Overview' },
   { k: 'week', ic: 'week', label: 'This Week', grp: 'Overview' },
+  { k: 'myleagues', ic: 'leagues', label: 'My Leagues', grp: 'Overview' },
   { k: 'roster', ic: 'roster', label: 'Rosters', grp: 'Teams' },
   { k: 'players', ic: 'players', label: 'Players', grp: 'Teams' },
   { k: 'lineup', ic: 'lineup', label: 'Start / Sit', grp: 'Teams' },
@@ -57,6 +60,7 @@ const VIEWS = [
   { k: 'power', ic: 'power', label: 'Power Rankings', grp: 'League' },
   { k: 'standings', ic: 'standings', label: 'Active Rankings', grp: 'League' },
   { k: 'scout', ic: 'scout', label: 'GM Scout', grp: 'League' },
+  { k: 'history', ic: 'history', label: 'League History', grp: 'League' },
   { k: 'sim', ic: 'sim', label: 'Simulator', grp: 'Tools' },
   { k: 'draft', ic: 'draft', label: 'Draft Board', grp: 'Tools' },
   { k: 'stock', ic: 'stock', label: 'Stock Mode', grp: 'Tools' },
@@ -157,6 +161,12 @@ function settingsMenu() {
           onclick: () => { setAccent(a.k); render(); }
         }))),
       (ACCENTS.find(a => a.k === currentAccent()) || ACCENTS[0]).label + ': the colour of buttons, links, the sidebar and the home banner.'),
+    S.league && isDynasty() ? group('Player values',
+      segmented([{ k: 'fc', label: 'FantasyCalc' }, { k: 'blend', label: 'Blend' }], valueSource(), v => { LS.set('valsrc', v); settingsOpen = false; reloadSameLeague(); }),
+      valueSource() === 'blend'
+        ? (S.dpVals ? 'An even blend of FantasyCalc and DynastyProcess dynasty values (' + (S.dpMatched || 0) + ' players matched' + (S.dpVals.at ? ', DynastyProcess as of ' + S.dpVals.at : '') + '). Picks stay FantasyCalc\'s.'
+          : 'DynastyProcess could not be reached, so values are FantasyCalc\'s alone for now.')
+        : 'FantasyCalc\'s dynasty values. Blend averages them with DynastyProcess\'s, a second market read.') : null,
     S.league ? group('League type',
       segmented([{ k: 'auto', label: 'Auto' }, { k: 'dynasty', label: 'Dynasty' }, { k: 'redraft', label: 'Redraft' }],
         leagueTypeChoice(), m => { setLeagueType(m); render(); }),
@@ -203,6 +213,8 @@ function render() {
   // the browser drops the scroll to the top the moment the page is emptied. A change of page, or a deliberate scrollTo(0, 0) after the
   // render, still goes to the top.
   const keepY = _lastView === S.view ? (window.scrollY || 0) : 0;
+  // a search box that redraws the page as you type keeps its focus and caret
+  const ae = document.activeElement, keepFocus = ae && ae.dataset && ae.dataset.keep ? [ae.dataset.keep, ae.selectionStart, ae.selectionEnd] : null;
   const app = $('#app');
   clear(app);
   // one count per page visited (the start screen counts too, so visits that never load a league show up)
@@ -225,7 +237,7 @@ function render() {
     navItems,
     h('div.spacer'),
     h('div.foot',
-      h('div', 'Values: FantasyCalc'), h('div', 'League: Sleeper'),
+      h('div', 'Values: ' + valueSourceName()), h('div', 'League: Sleeper'),
       h('div', 'Updated ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
       ghLink())
   );
@@ -235,6 +247,7 @@ function render() {
     h('div', h('div.lg', S.league.name), h('div.sub', fmtStr + ' · ' + S.season + ' · '
       + phaseLine())),
     h('div.grow'),
+    navigator.onLine === false ? h('span.live.idle', { title: 'No connection: showing the league as this browser last saw it' }, h('i'), 'Offline') : null,
     statusPill(),
     shareMenu(),
     settingsMenu()
@@ -244,7 +257,7 @@ function render() {
   const V = {
     home: viewHome, week: viewWeek, players: viewPlayers, roster: viewRoster, lineup: viewLineup, trade: viewTrade, finder: viewFinder, trades: viewTrades,
     h2h: viewH2H, power: viewPower, standings: viewStandings, scout: viewScout, sim: viewSim,
-    draft: viewDraft, stock: viewStock, hypo: viewHypo, player: viewPlayer
+    draft: viewDraft, stock: viewStock, hypo: viewHypo, player: viewPlayer, history: viewHistory, myleagues: viewMyLeagues
   }[S.view];
   try {
     const pv = VIEWS.find(v => v.k === S.view);
@@ -275,6 +288,10 @@ function render() {
   }
   shareSyncUrl();
   if (keepY > 0) window.scrollTo(0, keepY);
+  if (keepFocus) {
+    const el = document.querySelector('[data-keep="' + keepFocus[0] + '"]');
+    if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keepFocus[1], keepFocus[2]); } catch (e) { } }
+  }
 }
 /* Charts are sized for the viewport they were drawn in, so a rotation or a
    resize across the phone/desktop boundary needs a redraw — but only then,
@@ -291,9 +308,17 @@ function watchViewport() {
     }, 220);
   });
 }
+/** Load the same league again from the network caches, for a setting that changes how it is built. */
+async function reloadSameLeague() {
+  const id = S.leagueId;
+  S.league = null; S._sched = null; S.sim = null;
+  render();
+  const st = $('.splash .sp-status'), bar = $('.splash .loadbar i');
+  await boot(id, (m, p) => { if (st) st.textContent = m; if (bar) bar.style.width = (p * 100) + '%'; });
+}
 async function hardRefresh() {
   const id = S.leagueId;
-  Object.keys(localStorage).filter(k => k.startsWith('dcc:fc:')).forEach(k => localStorage.removeItem(k));
+  Object.keys(localStorage).filter(k => k.startsWith('dcc:fc:') || k === 'dcc:dp:v').forEach(k => localStorage.removeItem(k));
   try { await idbSet('espninj', null); } catch (e) { }
   S.league = null; S._sched = null; S.sim = null;
   await boot(id);

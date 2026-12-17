@@ -755,3 +755,8 @@ body.imodal-open{overflow:hidden}
 .brodds{color:var(--text-muted)}
 .tface.brnone{display:inline-block;width:20px;height:20px;border-radius:50%;border:1px dashed var(--border-strong);flex:none}
 @media (max-width:759px){.brcol{width:184px}}
+
+/* home stat cards: on a phone two to a row, and an odd one out takes the whole row */
+@media (max-width:600px){ .homekpis>:last-child:nth-child(odd){grid-column:1/-1} }
+/* the Players page search sits above the filters, full width */
+.plsearch{max-width:520px}

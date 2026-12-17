@@ -19,6 +19,7 @@ async function boot(leagueId, onStep) {
     render();
     // a finished season may already have a successor league; if it does, the pages that mention it can link across
     if (S.phase === 'offseason') findNextLeague().then(n => { if (n && ['home', 'week', 'sim'].includes(S.view)) render(); });
+    else autoSeasonOdds();
   } catch (e) {
     S.busy = false; console.error(e);
     if (onStep) onStep('', 0);
@@ -32,6 +33,31 @@ async function boot(leagueId, onStep) {
     }
   }
 }
+/* The season odds feed Home, Power Rankings, This Week and the Simulator. Run them once, in the background, as soon as
+   the league is on screen, so nobody has to press a button to see them. The pages that show odds redraw when they land,
+   unless someone is typing in a box (a redraw would not lose the text, but it would be jarring mid-word). */
+const ODDS_VIEWS = ['home', 'week', 'power', 'standings', 'sim'];
+function autoSeasonOdds() {
+  const lid = S.leagueId;
+  setTimeout(() => {
+    if (S.leagueId !== lid || S.sim || S._simRun || S.phase === 'offseason') return;
+    const startView = S.view;
+    runSeasonSim(S.simN, () => {
+      if (S.leagueId !== lid || S.view === startView || !ODDS_VIEWS.includes(S.view)) return;   // runSeasonSim redraws its own page
+      const ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+      render();
+    });
+    if (S.view === 'home') render();   // "simulating…" in place of "run the simulator"
+  }, 350);
+}
+/* Offline copies: a service worker keeps the last good answer to every league read and serves it only when the
+   network does not answer (sw.js). Not on file://, where browsers do not allow one. */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('service worker not registered', e)));
+}
+window.addEventListener('online', () => { if (S.league) render(); });
+window.addEventListener('offline', () => { if (S.league) render(); });
 setTheme(currentTheme());
 setAccent(currentAccent());
 setUiMode(LS.get('ui', 'simple'));   // a first visit should meet the calmer view

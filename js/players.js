@@ -4,7 +4,7 @@
    has picked up. Two lists on one page because they answer the two questions
    people actually bring to a rankings page: where does this player sit, and who
    could I go and get for nothing. */
-const PlayersUI = { moreOpen: false, pos: [], picks: true, limit: 50, owner: 'all', faPos: [], faLimit: 15, market: 'any', window: 'any' };
+const PlayersUI = { q: '', moreOpen: false, pos: [], picks: true, limit: 50, owner: 'all', faPos: [], faLimit: 15, market: 'any', window: 'any' };
 const RANK_POS = ['QB', 'RB', 'WR', 'TE'];
 
 function viewPlayers() {
@@ -39,10 +39,14 @@ function viewPlayers() {
   if (PlayersUI.market !== 'any') players = players.filter(p => sigs[p.id] && sigs[p.id].kind === PlayersUI.market);
   if (PlayersUI.window !== 'any' && isDynasty()) players = players.filter(p => tls[p.id] && tls[p.id].kind === PlayersUI.window);
   const filtered = PlayersUI.market !== 'any' || (PlayersUI.window !== 'any' && isDynasty());
+  // a name search narrows the list the same way; the rank column still says where each one sits overall
+  const qn = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const q = qn(PlayersUI.q);
+  if (q) players = players.filter(p => qn(p.name).includes(q) || (p.team && p.team.toLowerCase() === q));
 
   // where the league's own draft picks fall among them — the real picks, held by
   // whoever holds them, priced where they are projected to land
-  const showPicks = isDynasty() && PlayersUI.picks && PlayersUI.owner !== 'fa' && !filtered;
+  const showPicks = isDynasty() && PlayersUI.picks && PlayersUI.owner !== 'fa' && !filtered && !q;
   let picks = [];
   if (showPicks) {
     S.teams.forEach(t => (t.pickAssets || []).forEach(pk => {
@@ -101,7 +105,7 @@ function viewPlayers() {
       sort: r => r._pick ? -1 : (sigs[r.p.id] ? sigs[r.p.id].strength : 0),
       f: r => { const s = !r._pick && sigs[r.p.id]; return s ? h('span.row', { style: { gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap' } },
         h('span.tiny', { class: s.kind === 'buy' ? 'up' : 'sec' }, s.kind === 'buy' ? 'Buy' : 'Sell'), pipsOf(s.strength)) : h('span.flat.tiny', '–'); } },
-    isDynasty() ? { k: 'tl', h: 'Redraft · Dynasty', num: true, prio: 2, keepSimple: true,
+    isDynasty() && Object.keys(tls).length ? { k: 'tl', h: 'Redraft · Dynasty', num: true, prio: 2, keepSimple: true,
       tip: 'Where the player ranks by redraft value and by dynasty value. A better redraft rank means the market pays for this season (win now); a better dynasty rank means it pays for the future (rebuild).',
       sort: r => { const t = !r._pick && tls[r.p.id]; return t ? t.ratio : 1; },
       f: r => { const t = !r._pick && tls[r.p.id]; return t ? h('span.tiny.mono', { class: t.kind === 'now' ? 'tlnow' : 'tllater' }, `#${t.redRank} · #${t.dynRank}`) : h('span.flat.tiny', '–'); } } : null,
@@ -111,10 +115,15 @@ function viewPlayers() {
   const total = players.length;
   // On a phone six filter groups would sit above the first player, so only the position chips stay in view and the
   // rest open from one button that says how many of them are doing something.
+  const search = h('div.bsearch.plsearch', ico('finder'), h('input', {
+    type: 'search', placeholder: 'Search players or an NFL team (e.g. KC)', value: PlayersUI.q, 'aria-label': 'Search players', 'data-keep': 'plsearch',
+    oninput: e => { PlayersUI.q = e.target.value; PlayersUI.limit = 50; clearTimeout(PlayersUI._t); PlayersUI._t = setTimeout(render, 160); }
+  }));
   const posFld = h('label.fld', 'Position', chips(RANK_POS, PlayersUI.pos, v => { PlayersUI.pos = v; PlayersUI.limit = 50; }));
   const activeFilters = (PlayersUI.owner !== 'all' ? 1 : 0) + (isDynasty() && !PlayersUI.picks ? 1 : 0) + (PlayersUI.market !== 'any' ? 1 : 0) + (isDynasty() && PlayersUI.window !== 'any' ? 1 : 0);
   const fold = isNarrow();
   const controls = h('div', { style: { display: 'grid', gap: '10px' } },
+    search,
     fold ? posFld : null,
     fold ? h('button.btn.sm', { style: { justifySelf: 'start' }, 'aria-expanded': PlayersUI.moreOpen ? 'true' : 'false',
       onclick: () => { PlayersUI.moreOpen = !PlayersUI.moreOpen; render(); } },
@@ -134,6 +143,7 @@ function viewPlayers() {
       isDynasty() ? h('label.fld', 'Timeline', segmented([{ k: 'any', label: 'Any' }, { k: 'now', label: 'Win now' }, { k: 'later', label: 'Rebuild' }],
         PlayersUI.window, v => { PlayersUI.window = v; PlayersUI.limit = 50; render(); })) : null,
       filtered ? h('span.tiny.muted', 'Picks are hidden while a market filter is on. They have no signal.') : null));
+  const none = !total && q ? h('div.empty', 'No priced QB, RB, WR or TE matches "' + PlayersUI.q + '". Kickers and defences are in the waiver list below.') : null;
 
   const more = shownPlayers < total
     ? h('div.row', { style: { justifyContent: 'center', gap: '10px', marginTop: '6px' } },
@@ -147,7 +157,7 @@ function viewPlayers() {
     + ' · showing ' + shownPlayers + ' of ' + total,
     h('div', { style: { display: 'grid', gap: '12px' } },
       controls,
-      table(cols, shown, { sortKey: PlayersUI.window !== 'any' && isDynasty() ? 'tl' : PlayersUI.market !== 'any' ? 'sig' : 'dv', sortDir: PlayersUI.window === 'later' && isDynasty() ? 1 : -1, rowClass: r => r._pick ? 'pickline' : (ownerOf[r.p.id] && ownerOf[r.p.id].rosterId === S.myRosterId ? 'mineline' : '') }),
+      none || table(cols, shown, { sortKey: PlayersUI.window !== 'any' && isDynasty() ? 'tl' : PlayersUI.market !== 'any' ? 'sig' : 'dv', sortDir: PlayersUI.window === 'later' && isDynasty() ? 1 : -1, rowClass: r => r._pick ? 'pickline' : (ownerOf[r.p.id] && ownerOf[r.p.id].rosterId === S.myRosterId ? 'mineline' : '') }),
       more)));
 
   if (isDynasty()) wrap.appendChild(timelineCard(ownerOf));
@@ -221,6 +231,9 @@ function waiverCard(ownerOf, me) {
     h('div.empty', 'Nobody the market prices is unrostered in this league at ' + (PlayersUI.faPos.join(', ') || 'any position') + '.')));
 
   const best = me ? shown.slice().sort((a, b) => (adds[b.id] || 0) - (adds[a.id] || 0))[0] : null;
+  const fb = faabState(me);
+  const bids = {};
+  if (fb && fb.mine) shown.forEach(p => bids[p.id] = faabBid(p, adds[p.id] || 0, fb));
   const tbl = table([
     {
       k: 'name', h: 'Player', sort: r => r.name, f: r => isNarrow()
@@ -239,6 +252,11 @@ function waiverCard(ownerOf, me) {
       tip: 'Points per week this player would add to your own best starting lineup, right now. Zero means he would sit on your bench.',
       f: r => (adds[r.id] || 0) > 0.05 ? h('b.mono.up', '+' + fmt(adds[r.id], 1)) : h('span.tiny.muted', 'bench')
     },
+    fb && fb.mine ? {
+      k: 'bid', h: isNarrow() ? 'Bid' : 'Suggested bid', num: true, sort: r => bids[r.id] ? bids[r.id].mid : 0,
+      tip: 'A rule of thumb, not a market read: what this player adds to your lineup over the weeks left, plus (in dynasty) what he is worth long term, as a share of the budget you have left. Raise it for a player other teams clearly need.',
+      f: r => { const b = bids[r.id]; return b && b.mid > 0 ? h('span.mono', { title: b.why }, '$' + b.lo + (b.hi > b.lo ? '–' + b.hi : '')) : h('span.tiny.muted', '$0'); }
+    } : null,
     { k: 'trend', prio: 2, h: '30d', num: true, sort: r => r.trend30 || 0, f: r => r.trend30 ? deltaTag(r.trend30, 0) : h('span.flat.tiny', '–') }
   ], shown, { sortKey: 'dv', sortDir: -1 });
 
@@ -248,17 +266,54 @@ function waiverCard(ownerOf, me) {
     pool.length + ' available, most valuable first · projections are estimated from market rank',
     h('div', { style: { display: 'grid', gap: '12px' } },
       chips,
+      fb ? faabLine(fb) : null,
       best && (adds[best.id] || 0) > 0.05
         ? h('div.wirebest',
           isSimple() ? playerFace(best, { lg: true }) : posPill(best.pos),
           h('div', { style: { minWidth: 0 } },
             h('div.tiny.muted', 'The one that helps you most'),
             h('div', h('b', pname(best, { face: false })), h('span.tiny.muted', ' · ' + best.pos + (best.team ? ' · ' + best.team : ''))),
-            h('div.tiny.sec', '+' + fmt(adds[best.id], 1) + ' pts/wk to your best lineup, worth ' + kfmt(Math.round(best.dv || 0)))))
+            h('div.tiny.sec', '+' + fmt(adds[best.id], 1) + ' pts/wk to your best lineup, worth ' + kfmt(Math.round(best.dv || 0))
+              + (bids[best.id] && bids[best.id].mid > 0 ? ' · suggested bid $' + bids[best.id].lo + (bids[best.id].hi > bids[best.id].lo ? '–' + bids[best.id].hi : '') : ''))))
         : null,
       tbl,
       pool.length > shown.length
         ? h('div.row', { style: { justifyContent: 'center' } },
           h('button.btn', { onclick: () => { PlayersUI.faLimit += 15; render(); } }, 'Show ' + Math.min(15, pool.length - shown.length) + ' more'))
         : null));
+}
+
+/* ---------- free-agent budget (FAAB) ----------
+   Sleeper says a league bids for waivers when `waiver_type` is 2, with `waiver_budget` per team for
+   the season and each roster's `waiver_budget_used`. */
+function faabState(me) {
+  const st = S.league && S.league.settings || {};
+  if (st.waiver_type !== 2) return null;
+  const budget = st.waiver_budget || 100;
+  const left = S.teams.map(t => ({ t, left: Math.max(0, budget - (t.waiver || 0)) })).sort((a, b) => b.left - a.left);
+  const mine = me ? left.find(x => x.t.rosterId === me.rosterId) : null;
+  const weeksLeft = S.phase === 'offseason' ? 0 : Math.max(0, (S.horizon || S.regEnd) - (S.lastPlayed || 0));
+  return { budget, left, mine, weeksLeft, total: Math.max(1, (S.horizon || S.regEnd)) };
+}
+/** A bid as a share of what you have left: the points he adds over the weeks still to play, and in dynasty his long-term price. */
+function faabBid(p, addPerWeek, fb) {
+  const have = fb.mine ? fb.mine.left : 0;
+  if (!have) return { lo: 0, hi: 0, mid: 0, why: 'no budget left' };
+  const seasonPts = addPerWeek * fb.weeksLeft;
+  const nowShare = clamp(seasonPts / 60, 0, 1) * 0.35;            // about 60 points over the rest of the season is a big pickup
+  const futShare = isDynasty() ? clamp((p.dv || 0) / 3000, 0, 1) * 0.25 : 0;
+  const share = Math.min(0.6, nowShare + futShare);
+  const mid = Math.round(have * share);
+  return {
+    mid, lo: Math.max(mid > 0 ? 1 : 0, Math.round(mid * 0.7)), hi: Math.min(have, Math.round(mid * 1.3)),
+    why: (seasonPts > 0 ? '+' + fmt(seasonPts, 0) + ' pts over ' + fb.weeksLeft + ' weeks' : 'would sit on your bench') + (isDynasty() ? ' · worth ' + kfmt(Math.round(p.dv || 0)) + ' long term' : '')
+  };
+}
+function faabLine(fb) {
+  const rich = fb.left[0];
+  return h('div.tiny.sec', { style: { lineHeight: 1.5 } },
+    fb.mine ? [h('b', 'Your budget: $' + fb.mine.left), ' of $' + fb.budget + ' left'] : 'Budget: $' + fb.budget + ' a team',
+    rich ? [' · most left: ', h('b', rich.t.name), ' $' + rich.left] : null,
+    ' · league average $' + Math.round(sum(fb.left.map(x => x.left)) / Math.max(1, fb.left.length)),
+    fb.weeksLeft ? ' · ' + fb.weeksLeft + ' week' + (fb.weeksLeft === 1 ? '' : 's') + ' left to use it' : '');
 }

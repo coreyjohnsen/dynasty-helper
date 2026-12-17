@@ -54,7 +54,8 @@ function viewWeek() {
   }
   wrap.appendChild(card(weekName(wk) + (live ? ' (in progress)' : done ? ' (final)' : ' (not started)'),
     S.nflSched
-      ? 'points from finished games are counted as scored; everyone whose game has not ended is counted at their projection'
+      ? (live || done ? 'points from finished games are counted as scored; everyone whose game has not ended is counted at their projection'
+        : 'projections only: nobody has kicked off yet')
       : 'the NFL game schedule could not be loaded, so every played week is treated as final',
     h('div.row', { style: { gap: '14px' } },
       h('label.fld', 'Week', h('select', { onchange: e => { WeekUI.week = +e.target.value; WeekUI.open = null; render(); } },
