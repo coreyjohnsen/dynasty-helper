@@ -6,7 +6,8 @@ async function boot(leagueId, onStep) {
     hypClear();
     await loadLeague(leagueId, onStep);
     const me = LS.get('me', null);
-    if (me) { const t = S.teams.find(t => t.ownerId === me); if (t) S.myRosterId = t.rosterId; }
+    // you are the team you own, or one you co-own (Sleeper lists co-owners apart from the owner)
+    if (me) { const t = S.teams.find(t => t.ownerId === me) || S.teams.find(t => (t.coOwners || []).includes(String(me))); if (t) S.myRosterId = t.rosterId; }
     if (!S.myRosterId) S.myRosterId = S.teams[0].rosterId;
     RosterUI.team = S.myRosterId; TradeUI.a = S.myRosterId; FinderUI.team = S.myRosterId;
     // a league that has just loaded lands on the front page; the live week is one
