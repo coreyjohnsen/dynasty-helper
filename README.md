@@ -267,8 +267,12 @@ The app reads the season phase from Sleeper (`pre`, `regular`, `playoffs`, `offs
 The Draft Board opens with the next rookie draft's order. Until Sleeper sets it, it is worked out from the
 season, by the rule picked under **Order by** (kept per league in this browser):
 
-- **Points for**: fewest points for picks first; record breaks a tie, then this season's head-to-head.
-- **Record**: worst record picks first; points for breaks a tie, then this season's head-to-head.
+- **Max PF**: fewest max points for picks first; record breaks a tie, then this season's head-to-head.
+- **Record**: worst record picks first; max points for breaks a tie, then this season's head-to-head.
+
+Points here are always max points for (Sleeper's `ppts`): what each team's best possible lineup would have
+scored every week, so benching good players does not help a team's draft slot. In the simulator's draft-slot
+odds, a simulated season only has scored points, so each team's current gap between the two is added on top.
 
 Either way the teams that missed the playoffs pick first, and the playoff teams follow by final playoff
 position, champion last; teams that went out in the same round with no placement game between them are
@@ -277,7 +281,7 @@ season ended today, and the card says the order is projected. The simulator's dr
 same rule.
 
 A slot marked **Locked** cannot be changed by any result still to come. Before the regular season ends,
-that is only possible in the record order (points move every week) and in leagues without divisions: a
+that is only possible in the record order (max points for move every week) and in leagues without divisions: a
 team locks once it is sure to miss the playoffs and every other team is sure to finish above or below it
 on record, from each side's best and worst possible record (a possible tie on record goes to points, which
 are not known, so it never counts as sure). After the regular season every non-playoff slot locks; a

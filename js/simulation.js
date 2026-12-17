@@ -109,7 +109,10 @@ function prepareSim(nSims, opts) {
   const seed = opts.seed !== undefined ? opts.seed : ((Math.random() * 4294967296) >>> 0);
   const job = {
     nSims, seed, n, idOf, sched, fromWeek, onlyWeek, regEnd: S.regEnd, playoffTeams, reseed: settings.playoff_seed_type === 1, draftRule: draftRule(), divOf, nDiv,
-    baseW, baseP, starters, fallbackWk, levGames, nG, po
+    baseW, baseP, starters, fallbackWk, levGames, nG, po,
+    // the draft order ranks on max points for; a simulated season only has scored points, so the gap each team
+    // already carries between the two is added on top
+    maxGap: teams.map(t => Math.max(0, (t.maxPts || 0) - t.fpts))
   };
   return { job, teams, levWeek };
 }

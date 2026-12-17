@@ -287,14 +287,15 @@ function createSimRun(job) {
       }
 
       /* Next year's draft order: everyone who missed the playoffs picks first, by the
-         league's rule (record or points for, the other breaking a tie), and the playoff
+         league's rule (record or max points for, the other breaking a tie), and the playoff
          teams follow in the order they went out, champion last, the rule splitting
          teams that went out in the same round. */
       {
         const miss = [], made = [];
         for (let i = 0; i < n; i++) (exit[i] >= 0 ? made : miss).push(i);
-        // the league's rule (Draft Board): points for first, or record first, the other breaking a tie
-        const rule = job.draftRule === 'pf' ? ((a, b) => (p[a] - p[b]) || (w[a] - w[b])) : ((a, b) => (w[a] - w[b]) || (p[a] - p[b]));
+        // the league's rule (Draft Board): max points for first, or record first, the other breaking a tie
+        const gap = job.maxGap || [], mp = (i) => p[i] + (gap[i] || 0);   // max points for, as near as a simulated season gets
+        const rule = job.draftRule === 'pf' ? ((a, b) => (mp(a) - mp(b)) || (w[a] - w[b])) : ((a, b) => (w[a] - w[b]) || (mp(a) - mp(b)));
         miss.sort(rule);
         made.sort((a, b) => (exit[a] - exit[b]) || rule(a, b));
         const dOrder = miss.concat(made);

@@ -261,19 +261,19 @@ function finishLabel(rid) { const s = playoffStatus(rid); return s.label; }
 
 /* ================= next year's rookie draft =================
    Once a season is over the order of the next rookie draft is a fact, not a forecast:
-   either Sleeper has set it (then it is Sleeper's), or it follows from the results.
-   The usual dynasty rule is reverse standings for everyone who missed the playoffs,
-   then the playoff teams in the order they went out, champion last. This is the same
-   order the simulator draws for each of its seasons. */
+   either Sleeper has set it (then it is Sleeper's), or it follows from the results
+   by the league's rule below. The simulator draws the same order for each of its seasons. */
 /* How this league orders its rookie draft, chosen on the Draft Board and kept per league. Either way the teams
    that missed the playoffs pick first and the playoff teams follow by their final playoff position, champion last;
    the rule decides the order among the teams that missed, and breaks ties between playoff teams that finished level
    (out in the same round with no placement game between them).
-   'pf'      fewest points for first; record breaks a tie, then this season's head-to-head
-   'record'  worst record first; points for breaks a tie, then this season's head-to-head */
+   'pf'      fewest max points for first; record breaks a tie, then this season's head-to-head
+   'record'  worst record first; max points for breaks a tie, then this season's head-to-head
+   Max points for (Sleeper's `ppts`) is what each team's best possible lineup would have scored every week, so it
+   does not reward benching good players; it is the points number everywhere on this card. */
 const DRAFT_RULES = [
-  { k: 'pf', label: 'Points for', blurb: 'fewest points for first, record then head-to-head breaking ties' },
-  { k: 'record', label: 'Record', blurb: 'worst record first, points for then head-to-head breaking ties' }
+  { k: 'pf', label: 'Max PF', blurb: 'fewest max points for first, record then head-to-head breaking ties' },
+  { k: 'record', label: 'Record', blurb: 'worst record first, max points for then head-to-head breaking ties' }
 ];
 function draftRule() { const v = LS.get('draftrule:' + S.leagueId, 'record'); return DRAFT_RULES.some(r => r.k === v) ? v : 'record'; }
 function setDraftRule(v) {
@@ -338,9 +338,12 @@ function draftOrderNow(rule) {
   const regDone = S.lastWeek >= S.regEnd && S.regEnd > 0;
   const left = regDone ? 0 : Math.max(0, S.regEnd - S.lastWeek);   // games each team still has
   // read from the rosters, not the teams: this also runs while the league loads, before the teams are built
+  // max points for; if Sleeper has none for anyone yet (no games), the actual points stand in
+  const mx = (x) => (x.ppts || 0) + (x.ppts_decimal || 0) / 100, ac = (x) => (x.fpts || 0) + (x.fpts_decimal || 0) / 100;
+  const haveMax = S.rosters.some(r => mx(r.settings || {}) > 0);
   const rows = S.rosters.map(r => {
     const x = r.settings || {}, W = x.wins || 0, L = x.losses || 0, T = x.ties || 0;
-    return { rid: r.roster_id, w: W + 0.5 * T, pf: Math.round(((x.fpts || 0) + (x.fpts_decimal || 0) / 100) * 100) / 100, rec: `${W}-${L}${T ? '-' + T : ''}`, div: x.division || null };
+    return { rid: r.roster_id, w: W + 0.5 * T, pf: Math.round((haveMax ? mx(x) : ac(x)) * 100) / 100, rec: `${W}-${L}${T ? '-' + T : ''}`, div: x.division || null };
   });
   const nPO = Math.min(st.playoff_teams || 6, rows.length);
   const po = S.po && S.po.real ? S.po : null;
@@ -354,12 +357,12 @@ function draftOrderNow(rule) {
   const prim = rule === 'pf' ? (r => r.pf) : (r => r.w), sec = rule === 'pf' ? (r => r.w) : (r => r.pf);
   const H = seasonH2H(), note = {};
   const miss = rows.filter(r => !field.has(r.rid)), made = rows.filter(r => field.has(r.rid));
-  sortWithH2H(miss, [prim, sec], H, note, rule === 'pf' ? 'level on points and record' : 'level on record and points');
+  sortWithH2H(miss, [prim, sec], H, note, rule === 'pf' ? 'level on max PF and record' : 'level on record and max PF');
   // playoff teams: out earlier picks earlier; a placement game (3rd, 5th...) splits a round; then the rule
   const place = {};
   if (po) po.rounds.forEach(rd => rd.games.forEach(g => { if (g.p && g.winner !== null && g.winner !== undefined) { place[g.winner] = g.p; place[g.loser] = g.p + 1; } }));
   const exitKey = (r) => po ? (po.exit[r.rid] !== undefined ? po.exit[r.rid] : 50) : 0;
-  sortWithH2H(made, [exitKey, r => -(place[r.rid] || 0), prim, sec], H, note, 'same playoff finish, level on ' + (rule === 'pf' ? 'points and record' : 'record and points'));
+  sortWithH2H(made, [exitKey, r => -(place[r.rid] || 0), prim, sec], H, note, 'same playoff finish, level on ' + (rule === 'pf' ? 'max PF and record' : 'record and max PF'));
   const all = miss.concat(made);
   const order = all.map(r => r.rid), slotOf = {}; order.forEach((rid, i) => slotOf[rid] = i + 1);
 
@@ -608,7 +611,8 @@ function draftOrderCard() {
     { k: 'T', h: 'Slot earned by', sort: r => r.T.name, f: r => isNarrow() ? teamLine(r.T, 24) : teamCell(r.T) },
     // the numbers the order is built from stay in view in the Default view too; a phone still drops them
     { k: 'rec', prio: 2, keepSimple: true, h: 'Record', sort: r => r.T.wins + 0.5 * r.T.ties, f: r => r.rec },
-    { k: 'pf', prio: 2, keepSimple: true, h: 'Points for', num: true, sort: r => r.T.fpts, f: r => fmt(r.T.fpts, 1) },
+    { k: 'pf', prio: 2, keepSimple: true, h: 'Max PF', num: true, tip: 'Max points for: what the best possible lineup would have scored each week. This is the points number the order uses.',
+      sort: r => r.T.maxPts || r.T.fpts, f: r => fmt(r.T.maxPts || r.T.fpts, 1) },
     { k: 'fin', prio: 2, keepSimple: true, h: 'Playoffs', sortable: false, f: r => h('span.tiny', r.finish, r.why ? h('div.tiny.muted', r.why) : null) },
     { k: 'own', h: 'Owned by', sort: r => r.owner ? r.owner.name : '', f: r => !r.owner ? h('span.muted', 'nobody') : r.owner.rosterId === r.T.rosterId ? h('span.tiny.muted', 'own pick') : h('b.tiny', r.owner.name) },
     { k: 'val', prio: 2, h: 'Value', num: true, sort: r => r.asset ? r.asset.value : 0, f: r => r.asset ? kfmt(r.asset.value) : '—' }
@@ -622,7 +626,7 @@ function draftOrderCard() {
   else src = 'missed the playoffs first (' + ruleObj.blurb + '), then the playoff teams by how far they get, champion last';
   const lockNote = sleeper ? null : h('div.tiny.muted', { style: { marginTop: '8px', lineHeight: 1.5 } },
     nLocked ? nLocked + ' of ' + rows.length + ' slots are locked: no result still to come can move them. ' : 'No slot is locked yet. ',
-    draftRule() === 'pf' && !now.regDone ? 'Points for keep moving every week, so in this order nothing locks before the regular season ends.'
+    draftRule() === 'pf' && !now.regDone ? 'Max points for keep moving every week, so in this order nothing locks before the regular season ends.'
       : !now.regDone && (S.league.settings || {}).divisions > 1 ? 'With divisions, a division winner can make the playoffs on a worse record, so nothing locks before the regular season ends.'
         : !now.regDone ? 'A team locks once it cannot make the playoffs and no other team can finish level with it on record.'
           : 'A playoff team locks once its round, and any placement game it plays, is decided.');
