@@ -108,7 +108,7 @@ function prepareSim(nSims, opts) {
 
   const seed = opts.seed !== undefined ? opts.seed : ((Math.random() * 4294967296) >>> 0);
   const job = {
-    nSims, seed, n, idOf, sched, fromWeek, onlyWeek, regEnd: S.regEnd, playoffTeams, divOf, nDiv,
+    nSims, seed, n, idOf, sched, fromWeek, onlyWeek, regEnd: S.regEnd, playoffTeams, reseed: settings.playoff_seed_type === 1, divOf, nDiv,
     baseW, baseP, starters, fallbackWk, levGames, nG, po
   };
   return { job, teams, levWeek };
@@ -441,22 +441,45 @@ function simulateOneSeason(opts) {
   const field = order.slice(0, playoffTeams);
   const seedOf = {}; field.forEach((r, i) => seedOf[r.rosterId] = i + 1);
 
-  const playRound = (list, wk) => {
-    const games = [], winners = [];
-    const arr = list.slice();
-    for (let i = 0; i < arr.length / 2; i++) {
-      const A = arr[i], B = arr[arr.length - 1 - i];
-      const ra = scoreDetail(A.i, wk), rb = scoreDetail(B.i, wk);
-      const win = ra.total >= rb.total ? A : B;
-      games.push({ a: A, b: B, aPts: ra.total, bPts: rb.total, win, aTop: ra.top, bTop: rb.top, margin: Math.abs(ra.total - rb.total) });
-      winners.push(win);
-    }
-    return { games, winners };
+  const playGame = (A, B, wk) => {
+    const ra = scoreDetail(A.i, wk), rb = scoreDetail(B.i, wk);
+    const win = ra.total >= rb.total ? A : B;
+    return { a: A, b: B, aPts: ra.total, bPts: rb.total, win, aTop: ra.top, bTop: rb.top, margin: Math.abs(ra.total - rb.total) };
   };
   const bracket = [];
   let alive = field.slice();
   let wk = S.regEnd + 1;
   const byes = (1 << Math.ceil(Math.log2(Math.max(2, playoffTeams)))) - playoffTeams;
+  if (settings.playoff_seed_type !== 1) {
+    /* Sleeper's default is a fixed bracket: each seed has a slot, neighbours meet, and the
+       winners of neighbouring games meet next (six teams: 1 plays the winner of 4 v 5, 2 plays
+       the winner of 3 v 6). Seeds past the field are byes. */
+    let cur = fixedSlots(playoffTeams).map(sd => field[sd - 1] || null);
+    let guard = 0;
+    while (cur.length > 1 && guard++ < 6) {
+      const games = [], byeTeams = [], byePos = {}, nx = [];
+      for (let k = 0; k < cur.length; k += 2) {
+        const A = cur[k], B = cur[k + 1];
+        if (!A || !B) { const t = A || B; if (t) { byeTeams.push(t); byePos[t.rosterId] = k; nx.push(t); } continue; }
+        const g = playGame(A, B, wk);
+        g.pos = k; games.push(g); nx.push(g.win);
+      }
+      const rd = { name: roundName(cur.length), week: wk, games };
+      if (byeTeams.length) { rd.byes = byeTeams.sort((x, y) => seedOf[x.rosterId] - seedOf[y.rosterId]); rd.byePos = byePos; }
+      bracket.push(rd);
+      cur = nx; wk++;
+    }
+    alive = cur;
+  } else {
+  const playRound = (list, wk) => {
+    const games = [], winners = [];
+    const arr = list.slice();
+    for (let i = 0; i < arr.length / 2; i++) {
+      const g = playGame(arr[i], arr[arr.length - 1 - i], wk);
+      games.push(g); winners.push(g.win);
+    }
+    return { games, winners };
+  };
   if (byes > 0 && alive.length > 2) {
     const seeded = alive.slice(0, byes), rest = alive.slice(byes);
     const r = playRound(rest, wk);
@@ -470,6 +493,7 @@ function simulateOneSeason(opts) {
     bracket.push({ name: roundName(alive.length), week: wk, games: r.games });
     alive = r.winners.sort((x, y) => seedOf[x.rosterId] - seedOf[y.rosterId]);
     wk++;
+  }
   }
   const champion = alive[0] || null;
   const lastRound = bracket[bracket.length - 1];
