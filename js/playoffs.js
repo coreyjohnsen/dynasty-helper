@@ -265,18 +265,134 @@ function finishLabel(rid) { const s = playoffStatus(rid); return s.label; }
    The usual dynasty rule is reverse standings for everyone who missed the playoffs,
    then the playoff teams in the order they went out, champion last. This is the same
    order the simulator draws for each of its seasons. */
-function draftOrderFromResults() {
-  const po = S.po; if (!po || !po.real) return null;
+/* How this league orders its rookie draft, chosen on the Draft Board and kept per league. Either way the teams
+   that missed the playoffs pick first and the playoff teams follow by their final playoff position, champion last;
+   the rule decides the order among the teams that missed, and breaks ties between playoff teams that finished level
+   (out in the same round with no placement game between them).
+   'pf'      fewest points for first; record breaks a tie, then this season's head-to-head
+   'record'  worst record first; points for breaks a tie, then this season's head-to-head */
+const DRAFT_RULES = [
+  { k: 'pf', label: 'Points for', blurb: 'fewest points for first, record then head-to-head breaking ties' },
+  { k: 'record', label: 'Record', blurb: 'worst record first, points for then head-to-head breaking ties' }
+];
+function draftRule() { const v = LS.get('draftrule:' + S.leagueId, 'record'); return DRAFT_RULES.some(r => r.k === v) ? v : 'record'; }
+function setDraftRule(v) {
+  LS.set('draftrule:' + S.leagueId, v);
+  // a settled order prices the picks exactly, so the teams and their capital are rebuilt
+  computeNextDraft();
+  S._fa = null; S._sig = null; S._tl = null; S.sim = null; SimUI.res = null;
+  if (S.teams && S.teams.length) { buildTeams(); computeStrength(); }
+  if (S.phase !== 'offseason') autoSeasonOdds();
+}
+/** The rookie draft that comes next: this season's if it has not been held, otherwise next season's. */
+function upcomingDraftSeason() {
+  const y = +S.season;
+  const held = S.drafts.some(d => String(d.season) === String(y) && d.status === 'complete' && d.type !== 'snake_startup' && !((d.settings || {}).rounds > 8));
+  return S.phase === 'offseason' || held ? y + 1 : y;
+}
+/** This season's regular-season head-to-head, as [a|b] -> { w, l, t }, from the weeks already played. */
+function seasonH2H() {
+  const out = {};
+  for (let wk = 1; wk <= Math.min(S.lastWeek, S.regEnd); wk++) {
+    const by = {};
+    (S.matchups[wk] || []).forEach(m => { if (m.matchup_id) (by[m.matchup_id] = by[m.matchup_id] || []).push(m); });
+    Object.values(by).forEach(pr => {
+      if (pr.length !== 2) return;
+      const [a, b] = pr, k1 = a.roster_id + '|' + b.roster_id, k2 = b.roster_id + '|' + a.roster_id;
+      const x = out[k1] = out[k1] || { w: 0, l: 0, t: 0 }, y = out[k2] = out[k2] || { w: 0, l: 0, t: 0 };
+      if ((a.points || 0) > (b.points || 0)) { x.w++; y.l++; } else if ((b.points || 0) > (a.points || 0)) { y.w++; x.l++; } else { x.t++; y.t++; }
+    });
+  }
+  return out;
+}
+/** Sort rows by a list of keys (smaller picks first); rows level on every key go by head-to-head among themselves. */
+function sortWithH2H(rows, keys, H, note, words) {
+  const cmp = (a, b) => { for (const k of keys) { const d = k(a) - k(b); if (d) return d; } return 0; };
+  rows.sort(cmp);
+  for (let i = 0; i < rows.length;) {
+    let j = i + 1;
+    while (j < rows.length && cmp(rows[i], rows[j]) === 0) j++;
+    if (j - i > 1) {
+      const grp = rows.slice(i, j), ids = grp.map(r => r.rid);
+      grp.forEach(r => {
+        let w = 0, g = 0;
+        ids.forEach(o => { if (o === r.rid) return; const x = H[r.rid + '|' + o]; if (x) { w += x.w + 0.5 * x.t; g += x.w + x.l + x.t; } });
+        r.h2h = g ? w / g : 0.5; r.h2hTxt = g ? (w % 1 ? fmt(w, 1) : w) + '-' + ((g - w) % 1 ? fmt(g - w, 1) : g - w) : 'never played';
+      });
+      grp.sort((a, b) => (a.h2h - b.h2h) || (a.rid - b.rid));
+      grp.forEach(r => note[r.rid] = words + ', head-to-head ' + r.h2hTxt + (grp.filter(x => x.h2h === r.h2h).length > 1 ? ' (still level: Sleeper roster order)' : ''));
+      rows.splice(i, j - i, ...grp);
+    }
+    i = j;
+  }
+  return rows;
+}
+/** The next rookie draft's order: missed the playoffs first by the rule, then the playoff teams by how they finished.
+ *  Before the bracket exists the playoff field is the current top of the standings, so the order is a projection;
+ *  `locked` marks the slots no result still to come can change. */
+function draftOrderNow(rule) {
+  rule = rule || draftRule();
+  const st = S.league.settings || {};
+  const regDone = S.lastWeek >= S.regEnd && S.regEnd > 0;
+  const left = regDone ? 0 : Math.max(0, S.regEnd - S.lastWeek);   // games each team still has
+  // read from the rosters, not the teams: this also runs while the league loads, before the teams are built
   const rows = S.rosters.map(r => {
-    const s = r.settings || {};
-    return { rid: r.roster_id, w: (s.wins || 0) + 0.5 * (s.ties || 0), pf: (s.fpts || 0) + (s.fpts_decimal || 0) / 100 };
+    const x = r.settings || {}, W = x.wins || 0, L = x.losses || 0, T = x.ties || 0;
+    return { rid: r.roster_id, w: W + 0.5 * T, pf: Math.round(((x.fpts || 0) + (x.fpts_decimal || 0) / 100) * 100) / 100, rec: `${W}-${L}${T ? '-' + T : ''}`, div: x.division || null };
   });
-  const inField = new Set(po.field);
-  const miss = rows.filter(r => !inField.has(r.rid)).sort((a, b) => (a.w - b.w) || (a.pf - b.pf));
-  const made = rows.filter(r => inField.has(r.rid)).sort((a, b) => ((po.exit[a.rid] || 0) - (po.exit[b.rid] || 0)) || (a.w - b.w) || (a.pf - b.pf));
-  const order = miss.concat(made).map(r => r.rid);
-  const slotOf = {}; order.forEach((rid, i) => slotOf[rid] = i + 1);
-  return { order, slotOf, missed: miss.length };
+  const nPO = Math.min(st.playoff_teams || 6, rows.length);
+  const po = S.po && S.po.real ? S.po : null;
+  // the field: the real bracket once there is one, otherwise whoever would make it if the season ended today
+  let field;
+  if (po) field = new Set(po.field);
+  else {
+    const byRec = rows.slice().sort((a, b) => (b.w - a.w) || (b.pf - a.pf));
+    field = new Set(byRec.slice(0, nPO).map(r => r.rid));
+  }
+  const prim = rule === 'pf' ? (r => r.pf) : (r => r.w), sec = rule === 'pf' ? (r => r.w) : (r => r.pf);
+  const H = seasonH2H(), note = {};
+  const miss = rows.filter(r => !field.has(r.rid)), made = rows.filter(r => field.has(r.rid));
+  sortWithH2H(miss, [prim, sec], H, note, rule === 'pf' ? 'level on points and record' : 'level on record and points');
+  // playoff teams: out earlier picks earlier; a placement game (3rd, 5th...) splits a round; then the rule
+  const place = {};
+  if (po) po.rounds.forEach(rd => rd.games.forEach(g => { if (g.p && g.winner !== null && g.winner !== undefined) { place[g.winner] = g.p; place[g.loser] = g.p + 1; } }));
+  const exitKey = (r) => po ? (po.exit[r.rid] !== undefined ? po.exit[r.rid] : 50) : 0;
+  sortWithH2H(made, [exitKey, r => -(place[r.rid] || 0), prim, sec], H, note, 'same playoff finish, level on ' + (rule === 'pf' ? 'points and record' : 'record and points'));
+  const all = miss.concat(made);
+  const order = all.map(r => r.rid), slotOf = {}; order.forEach((rid, i) => slotOf[rid] = i + 1);
+
+  /* Locked: true when no result still to come can move the slot.
+     Missed the playoffs: once the regular season is over and the bracket is drawn, the order among them is fixed.
+     Before that, only in the record order (points move every week) and only without divisions (a division winner can
+     get in on a worse record): a team is locked when it is sure to miss the playoffs and every other team is sure to
+     finish either below it or above it on record, from each side's best and worst possible record. A tie on record
+     would go to points, which are not known yet, so a possible tie never counts as sure.
+     Playoff teams: once they are out, every game of the round they went out in is decided, and any placement game
+     they play is decided. The champion and the runner-up once the final is played. */
+  const locked = {};
+  const noDiv = !(st.divisions > 1);
+  const roundDone = (r) => po && po.rounds[r - 1] && po.rounds[r - 1].games.every(g => !g.main || (g.winner !== null && g.winner !== undefined));
+  all.forEach(r => {
+    if (!field.has(r.rid)) {
+      if (regDone) { locked[r.rid] = !!po; return; }
+      if (rule === 'pf' || !noDiv) { locked[r.rid] = false; return; }
+      const lo = r.w, hi = r.w + left;
+      const surelyOut = rows.filter(o => o !== r && o.w > hi).length >= nPO;
+      locked[r.rid] = surelyOut && rows.every(o => o === r || o.w + left < lo || o.w > hi);
+      return;
+    }
+    if (!po) { locked[r.rid] = false; return; }
+    if (po.champion === r.rid || po.runnerUp === r.rid) { locked[r.rid] = po.done; return; }
+    const ex = po.exit[r.rid];
+    if (ex === undefined) { locked[r.rid] = false; return; }
+    const pg = po.rounds.some(rd => rd.games.some(g => g.p && g.p > 1 && (g.a === r.rid || g.b === r.rid) && (g.winner === null || g.winner === undefined)));
+    locked[r.rid] = roundDone(ex) && !pg;
+  });
+  return { order, slotOf, note, locked, field, rows: all, projected: !po, regDone, final: !!(po && po.done), rule };
+}
+function draftOrderFromResults() {
+  const r = draftOrderNow();
+  return { order: r.order, slotOf: r.slotOf, missed: r.order.filter(rid => !r.field.has(rid)).length, rule: r.rule };
 }
 function sleeperDraftOrder() {
   const open = S.drafts.filter(d => d.status !== 'complete' && d.type !== 'snake_startup' && !((d.settings || {}).rounds > 8));
@@ -296,13 +412,10 @@ function computeNextDraft() {
   if (!isDynasty()) return null;
   const sl = sleeperDraftOrder();
   if (sl) { S.draftNext = sl; return sl; }
-  if (S.phase === 'offseason') {
+  // once the bracket is finished the order is a fact (until then it is a projection: see draftOrderNow)
+  if (S.phase === 'offseason' && S.po && S.po.real) {
     const r = draftOrderFromResults();
-    if (r) {
-      // the next draft is the season after the one just played, unless that league year's draft has been played
-      const season = (+S.season) + 1;
-      S.draftNext = { season, order: r.order, slotOf: r.slotOf, source: 'results', missed: r.missed };
-    }
+    if (r) S.draftNext = { season: upcomingDraftSeason(), order: r.order, slotOf: r.slotOf, source: 'results', missed: r.missed, rule: r.rule };
   }
   return S.draftNext;
 }
@@ -423,7 +536,14 @@ function rankOfRoster(rid) {
 /** Your first-round slot in the next rookie draft, once it is known. */
 function homeDraftKpi(me) {
   const dn = S.draftNext;
-  if (!isDynasty() || !dn) return null;
+  if (!isDynasty()) return null;
+  if (!dn) {
+    // no order yet: where your own first would fall if the season ended today
+    if (!S.lastWeek) return null;
+    const now = draftOrderNow(), slot = now.slotOf[me.rosterId];
+    if (!slot) return null;
+    return kpi(upcomingDraftSeason() + ' draft slot', '1.' + String(slot).padStart(2, '0'), (now.locked[me.rosterId] ? 'locked' : 'projected') + ' · by ' + DRAFT_RULES.find(r => r.k === now.rule).label.toLowerCase());
+  }
   const own = me.pickAssets.filter(pk => pk.season === dn.season).sort((a, b) => a.round - b.round);
   const first = own.find(pk => pk.origRosterId === me.rosterId && pk.round === 1) || own[0];
   if (!first) return kpi(dn.season + ' rookie draft', 'No picks', 'you hold none in this draft');
@@ -458,28 +578,54 @@ function seasonRecapCard(me, opts) {
 
 /* ================= the next rookie draft, in order ================= */
 function draftOrderCard() {
+  if (!isDynasty()) return null;
   const dn = S.draftNext;
-  if (!isDynasty() || !dn) return null;
-  const N = dn.order.length;
-  const ownerOf = (orig, round) => S.teams.find(t => t.pickAssets.some(pk => pk.season === dn.season && pk.round === round && pk.origRosterId === orig)) || null;
-  const rows = dn.order.map((rid, i) => {
+  const sleeper = dn && dn.source === 'sleeper';
+  // Sleeper's own order is the fact; otherwise the order the league's rule makes, projected until the bracket is over
+  const now = sleeper ? null : draftOrderNow();
+  const season = sleeper ? dn.season : (dn ? dn.season : upcomingDraftSeason());
+  const order = sleeper ? dn.order : now.order;
+  const ownerOf = (orig, round) => S.teams.find(t => t.pickAssets.some(pk => pk.season === season && pk.round === round && pk.origRosterId === orig)) || null;
+  const rows = order.map((rid, i) => {
     const T = S.teamById[rid]; if (!T) return null;
     const owner = ownerOf(rid, 1);
-    const asset = owner ? owner.pickAssets.find(pk => pk.season === dn.season && pk.round === 1 && pk.origRosterId === rid) : null;
-    return { slot: i + 1, T, owner, asset, finish: finishLabel(rid), rec: `${T.wins}-${T.losses}${T.ties ? '-' + T.ties : ''}` };
+    const asset = owner ? owner.pickAssets.find(pk => pk.season === season && pk.round === 1 && pk.origRosterId === rid) : null;
+    const inPO = now ? now.field.has(rid) : false;
+    return {
+      slot: i + 1, T, owner, asset, rec: `${T.wins}-${T.losses}${T.ties ? '-' + T.ties : ''}`,
+      finish: S.po && S.po.real ? finishLabel(rid) : now && now.projected ? (inPO ? 'Playoff spot today' : 'Out today') : finishLabel(rid),
+      locked: sleeper ? true : !!now.locked[rid], why: now ? now.note[rid] || '' : ''
+    };
   }).filter(Boolean);
+  const nLocked = rows.filter(r => r.locked).length;
   const cols = [
     { k: 'slot', h: 'Pick', num: true, sort: r => r.slot, f: r => h('b.mono', '1.' + String(r.slot).padStart(2, '0')) },
+    { k: 'lock', h: '', sortable: false, f: r => r.locked
+      ? h('span.tag', { style: { color: 'var(--good-text)', borderColor: 'var(--good-text)' }, title: 'No result still to come can move this slot' }, 'Locked')
+      : h('span.tiny.muted', { title: 'Still depends on games to come' }, 'open') },
     { k: 'T', h: 'Slot earned by', sort: r => r.T.name, f: r => isNarrow() ? teamLine(r.T, 24) : teamCell(r.T) },
-    { k: 'rec', prio: 2, h: 'Record', sort: r => r.T.wins, f: r => r.rec },
-    { k: 'fin', prio: 2, h: 'Finish', sortable: false, f: r => h('span.tiny', r.finish) },
+    { k: 'rec', prio: 2, h: 'Record', sort: r => r.T.wins + 0.5 * r.T.ties, f: r => r.rec },
+    { k: 'pf', prio: 2, h: 'Points for', num: true, sort: r => r.T.fpts, f: r => fmt(r.T.fpts, 1) },
+    { k: 'fin', prio: 2, h: 'Playoffs', sortable: false, f: r => h('span.tiny', r.finish, r.why ? h('div.tiny.muted', r.why) : null) },
     { k: 'own', h: 'Owned by', sort: r => r.owner ? r.owner.name : '', f: r => !r.owner ? h('span.muted', 'nobody') : r.owner.rosterId === r.T.rosterId ? h('span.tiny.muted', 'own pick') : h('b.tiny', r.owner.name) },
-    { k: 'val', h: 'Value', num: true, sort: r => r.asset ? r.asset.value : 0, f: r => r.asset ? kfmt(r.asset.value) : '—' }
+    { k: 'val', prio: 2, h: 'Value', num: true, sort: r => r.asset ? r.asset.value : 0, f: r => r.asset ? kfmt(r.asset.value) : '—' }
   ];
-  const src = dn.source === 'sleeper' ? 'the order Sleeper has set for the ' + dn.season + ' rookie draft'
-    : 'worked out from the final results: teams that missed the playoffs by record (worst first), then the playoff teams in the order they went out';
-  return card(dn.season + ' rookie draft order', src,
-    table(cols, rows, { sortKey: 'slot', sortDir: 1 }));
+  const ruleObj = DRAFT_RULES.find(r => r.k === draftRule());
+  const control = sleeper ? null : segmented(DRAFT_RULES.map(r => ({ k: r.k, label: r.label })), draftRule(), v => { setDraftRule(v); render(); });
+  let src;
+  if (sleeper) src = 'the order Sleeper has set for the ' + season + ' rookie draft';
+  else if (now.final) src = 'final: missed the playoffs first (' + ruleObj.blurb + '), then the playoff teams by final playoff position, champion last';
+  else if (now.projected) src = 'projected if the season ended today: missed the playoffs first (' + ruleObj.blurb + '), then the playoff teams, whose slots follow their playoff finish';
+  else src = 'missed the playoffs first (' + ruleObj.blurb + '), then the playoff teams by how far they get, champion last';
+  const lockNote = sleeper ? null : h('div.tiny.muted', { style: { marginTop: '8px', lineHeight: 1.5 } },
+    nLocked ? nLocked + ' of ' + rows.length + ' slots are locked: no result still to come can move them. ' : 'No slot is locked yet. ',
+    draftRule() === 'pf' && !now.regDone ? 'Points for keep moving every week, so in this order nothing locks before the regular season ends.'
+      : !now.regDone && (S.league.settings || {}).divisions > 1 ? 'With divisions, a division winner can make the playoffs on a worse record, so nothing locks before the regular season ends.'
+        : !now.regDone ? 'A team locks once it cannot make the playoffs and no other team can finish level with it on record.'
+          : 'A playoff team locks once its round, and any placement game it plays, is decided.');
+  return card((now && now.projected ? 'Projected ' : '') + season + ' rookie draft order', src,
+    h('div', table(cols, rows, { sortKey: 'slot', sortDir: 1, rowClass: r => r.T.rosterId === S.myRosterId ? 'mineline' : '' }), lockNote),
+    control ? h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('span.tiny.muted', 'Order by'), control) : null);
 }
 
 /** Every team in the order it finished: the bracket from the top, then the rest by record. */
