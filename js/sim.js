@@ -26,10 +26,10 @@ function simRunAsync() {
    coloured initial when it has none), a strip to pick a team, and a meter. */
 function teamFace(T, size) {
   size = size || 32;
-  const hue = ((T.rosterId || 1) * 47) % 360;
+  const kit = teamKit(T);
   const e = h('span.tface', {
-    style: { width: size + 'px', height: size + 'px', fontSize: Math.max(9, Math.round(size * 0.36)) + 'px', background: `linear-gradient(135deg,hsl(${hue},55%,52%),hsl(${(hue + 40) % 360},55%,38%))` }
-  }, String(T.short || '?').slice(0, 2));
+    style: { width: size + 'px', height: size + 'px', fontSize: Math.max(9, Math.round(size * 0.36)) + 'px', background: `linear-gradient(135deg,${kit[0]} 0 76%,${kit[1]} 76%)`, color: dark(kit[0]) ? '#fff' : '#0a1420' }
+  }, teamInitials(T));
   if (T.avatar) e.appendChild(h('img', { src: T.avatar, alt: '', loading: 'lazy', onerror: ev => ev.target.remove() }));
   return e;
 }
@@ -130,7 +130,7 @@ function simGameCard(res, a, b) {
     return [h('b', fmt(q(.5), 1)), ' median · ' + fmt(q(.1), 0) + '–' + fmt(q(.9), 0) + ' typical range'];
   };
   const side = (T, r, act, col, right) => h('div.sg-side' + (right ? '.r' : ''),
-    teamFace(T, 44),
+    teamHelmet(T, { flip: right }),
     h('div.sg-nm', { title: T.name }, matchupName(T)),
     h('div.sg-pct', { style: { color: col } }, pct(r.weekWin, 0)),
     h('div.tiny.muted', 'proj ' + fmt(r.weekPts, 1)),
@@ -139,7 +139,7 @@ function simGameCard(res, a, b) {
     h('div.row', { style: { justifyContent: 'space-between' } },
       h('b.tiny', 'Week ' + wk + (played ? ' (final)' : '')), isLive ? h('span.tag', { style: { borderColor: CA, color: CA } }, '● live') : null),
     h('div.sg-main', side(A, ra, ga, ra.weekWin >= rb.weekWin ? CA : 'var(--text-muted)', false), h('div.sg-vs', 'vs'), side(B, rb, gb, rb.weekWin > ra.weekWin ? CB : 'var(--text-muted)', true)),
-    h('div.sg-bar', h('i', { style: { width: (ra.weekWin * 100) + '%', background: CA } }), h('i', { style: { width: (rb.weekWin * 100) + '%', background: CB } })),
+    oddsField(ra.weekWin, CA, CB),
     h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '8px', lineHeight: 1.6 } },
       A.short + ': ', dist(ra), h('br'), B.short + ': ', dist(rb))));
 }
@@ -186,9 +186,9 @@ function simWeekView(res) {
 function simPodium(rows) {
   const top = rows.slice(0, 3), lead = Math.max(top[0] ? top[0].s.title : 0, 0.0001);
   // the likeliest champion stands in the middle and a little higher, like a podium
-  return h('div.tpodium', top.map((r, i) => h('div.tpod.t' + (i + 1) + (r.t.rosterId === S.myRosterId ? '.mine' : ''),
-    h('div.tpod-rank', i === 0 ? '👑 Favourite' : i === 1 ? '2nd' : '3rd'),
-    h('div.tpod-av', teamFace(r.t, i === 0 ? 76 : 62)),
+  return h('div.tpodium.onstage', stadium(), top.map((r, i) => h('div.tpod.t' + (i + 1) + (r.t.rosterId === S.myRosterId ? '.mine' : ''),
+    h('div.tpod-rank', i === 0 ? 'Favourite' : i === 1 ? '2nd' : '3rd'),
+    teamHelmet(r.t),
     h('div.tpod-nm', { title: r.t.name }, r.t.name),
     h('div.tpod-pct', pct(r.s.title, 1)),
     h('div.tpod-lbl', 'to win it all'),

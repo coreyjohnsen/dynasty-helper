@@ -695,7 +695,7 @@ function tradeCardRow(r, T, i) {
     h('div.tc-hd',
       h('div.tc-who',
         h('b.mono.tiny.tc-n', '#' + (i + 1)),
-        r.partner.avatar ? h('img.tav-s', { src: r.partner.avatar, alt: '', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.tav-s'),
+        teamFace(r.partner, 30),
         h('b.tc-nm', 'with ' + r.partner.name),
         r.partner.window ? h('span.tag', r.partner.window) : null,
         shapeTag ? h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, shapeTag) : null),

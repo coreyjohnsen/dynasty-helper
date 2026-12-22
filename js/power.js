@@ -105,7 +105,7 @@ function viewPower() {
     return h('div.rankrow', { style: { cursor: 'pointer' }, onclick: () => { RosterUI.team = t.rosterId; S.view = 'roster'; render(); window.scrollTo(0, 0); } },
       h('div.pos', r.i),
       h('div.row', { style: { gap: '11px', minWidth: 0 } },
-        t.avatar ? h('img.avatar', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.avatar'),
+        teamFace(t, 32),
         h('div', { style: { minWidth: 0 } },
           h('div', { style: { fontWeight: 620, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, t.name),
           h('div.tiny.muted', (t.window ? t.window + ' · ' : '') + t.wins + '-' + t.losses))),

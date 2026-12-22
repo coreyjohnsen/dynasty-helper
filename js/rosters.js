@@ -42,14 +42,16 @@ function viewRoster() {
   const leagueAvgValue = mean(teams.map(x => x.totalValue));
   wrap.appendChild(h('div.row', { style: { justifyContent: 'space-between' } },
     h('div.row', h('label.fld', { style: { minWidth: '260px' } }, 'Team', picker)),
-    t.window ? h('span.tag', t.window) : null));
+    t.window && !isSimple() ? h('span.tag', t.window) : null));
 
   // Default view: the best players as a deck, as many as fit across the screen; hover one to pull it up
   if (isSimple()) {
     const deck = rosterDeck(t);
     if (deck) {
-      wrap.appendChild(deck);
-      wrap.appendChild(h('div.pcxhint.tiny.muted', 'Swipe along the deck · tap a card to open it'));
+      wrap.appendChild(h('div.onstage.deckstage', stadium(),
+        h('div.stage-id', teamHelmet(t), h('div', { style: { minWidth: 0 } }, h('div.stage-nm', t.name),
+          h('div.stage-sub', `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''} · ${ord(t.powerRank)} in power` + (t.window ? ' · ' + t.window : '')))),
+        deck, h('div.pcxhint', 'Swipe along the deck, tap a card to open it')));
     }
   }
 

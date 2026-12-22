@@ -8,17 +8,16 @@ function simReplayView(sim) {
   const shortOf = (rid) => (S.teamById[rid] || {}).short || '?';
 
   // champion reveal
-  wrap.appendChild(h('div.card.champ',
-    h('div.bd',
-      h('div.champ-top', h('span.champ-cup', '🏆'),
-        h('div.tiny', { style: { textTransform: 'uppercase', letterSpacing: '.08em', fontWeight: 700, opacity: .85 } }, 'Your simulated ' + S.season + ' champion')),
-      h('div.champ-main', ch ? teamFace(ch.team, 64) : null,
+  wrap.appendChild(h('div.champ.onstage', stadium(),
+    h('div.champ-main', ch ? teamTradingCard(ch.team, { badge: 'Champion', meta: `${ch.w}-${ch.l}${ch.tie ? '-' + ch.tie : ''} · ${ord(ch.seed)} seed` }) : null,
+      h('div.champ-say',
         h('div', { style: { minWidth: 0 } },
+          h('div.champ-top', 'Your simulated ' + S.season + ' champion'),
           h('div.hero', { style: { overflowWrap: 'anywhere' } }, ch ? ch.team.name : '—'),
           ch ? h('div.sec', { style: { marginTop: '3px', lineHeight: 1.45 } },
             `${ch.w}-${ch.l}${ch.tie ? '-' + ch.tie : ''} · ${ord(ch.seed)} seed · ${fmt(ch.pf, 1)} points for`
-            + (sim.runnerUp ? `, beat ${sim.runnerUp.team.name} in the final` : '')) : null)),
-      h('button.btn.pri.champ-again', { onclick: () => { SimUI.replay = simulateOneSeason(); SimUI.openWeek = null; render(); window.scrollTo(0, 0); } }, '⟳ Run it again'))));
+            + (sim.runnerUp ? `, beat ${sim.runnerUp.team.name} in the final` : '')) : null),
+        h('button.btn.pri.champ-again', { onclick: () => { SimUI.replay = simulateOneSeason(); SimUI.openWeek = null; render(); window.scrollTo(0, 0); } }, 'Run it again')))));
 
   wrap.appendChild(card('Playoff bracket', `weeks ${S.regEnd + 1}–${S.regEnd + sim.bracket.length} · top ${sim.playoffTeams} teams`, bracketView(sim)));
 

@@ -3,6 +3,8 @@
 /* Line icons, one 24×24 grid, drawn as strokes so they take the colour of
    whatever they sit in. Inline rather than fetched: the app is one file. */
 const ICON = {
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  cup: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v3M8 20h8M9.500 17h5l.5 3h-6z"/>',
   home: '<path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.5 9.8V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.8"/><path d="M10 20v-5.5h4V20"/>',
   week: '<path d="M3 12h4l2.6-7 4.8 14 2.6-7H21"/>',
   roster: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.4-3.3 2.9-5.2 6.2-5.2s5.8 1.9 6.2 5.2"/><circle cx="17.3" cy="9" r="2.5"/><path d="M17.6 14.3c2.2.2 3.8 1.7 4.1 4.2"/>',
@@ -44,7 +46,7 @@ function ico(name) {
   return h('span.ic', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[name] || '') + '</svg>' });
 }
 /* the football from the favicon, for the brand mark */
-const MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-32 32 32)"><ellipse cx="32" cy="32" rx="19" ry="12" fill="#fff"/><path d="M14 32h36" style="stroke:var(--brand)" stroke-width="1.6" opacity=".5"/><path d="M24 32h16" style="stroke:var(--brand)" stroke-width="2.6" stroke-linecap="round"/><path d="M27 28.4v7.2M31 28.4v7.2M35 28.4v7.2" style="stroke:var(--brand)" stroke-width="2.3" stroke-linecap="round"/></g></svg>';
+const MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="11" y="5" width="42" height="54" rx="6" fill="#fff"/><rect x="15" y="9" width="34" height="37" rx="3" fill="#17406b"/><path d="M15 38h34v5a3 3 0 0 1-3 3H18a3 3 0 0 1-3-3z" fill="#2f8f4e"/><g transform="rotate(-32 32 26)"><path d="M18.500 26C23 18 41 18 45.500 26C41 34 23 34 18.500 26Z" fill="#a4582a"/><path d="M27 26h10M29.500 23.800v4.400M32 23.800v4.400M34.500 23.800v4.400" stroke="#fff" stroke-width="1.700" stroke-linecap="round"/></g><rect x="17" y="50" width="30" height="4" rx="2" fill="#ffc72c"/></svg>';
 
 /* Every page. The ones with a `parent` share a menu entry with it and are reached from the tabs at the top of the page,
    so the menu stays at twelve; each still has its own address, and links made before the pages were grouped still open. */
@@ -86,44 +88,31 @@ function setTheme(t) {
   LS.set('theme', t);
   updateThemeColor();
 }
-/** oklch → #rrggbb, for the browser's own chrome, which cannot be handed an oklch() colour. */
-function oklchToHex(L, C, hDeg) {
-  const h = hDeg * Math.PI / 180, a = C * Math.cos(h), b = C * Math.sin(h);
-  const l_ = L + 0.3963377774 * a + 0.2158037573 * b, m_ = L - 0.1055613458 * a - 0.0638541728 * b, s_ = L - 0.0894841775 * a - 1.2914855480 * b;
-  const l = l_ ** 3, m = m_ ** 3, s = s_ ** 3;
-  const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
-  return '#' + lin.map(v => { v = Math.min(1, Math.max(0, v)); v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return Math.round(v * 255).toString(16).padStart(2, '0'); }).join('');
-}
-/** Keep the browser's address-bar / status-bar colour the same as the page behind it. */
+/** Keep the browser's address-bar / status-bar colour the same as the night sky across the top of the app. */
 function updateThemeColor() {
   if (typeof document === 'undefined') return;
   try {
-    const t = LS.get('theme', 'system');
-    const dark = t === 'dark' || (t !== 'light' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
-    let color = '#f2f3f8';                                    // the light page background never changes
-    if (dark) {
-      const cs = getComputedStyle(document.documentElement);
-      const hue = parseFloat(cs.getPropertyValue('--hue')), sat = parseFloat(cs.getPropertyValue('--cs'));
-      color = isFinite(hue) && isFinite(sat) && typeof CSS !== 'undefined' && CSS.supports && CSS.supports('color', 'oklch(50% .1 200)')
-        ? oklchToHex(0.145, 0.014 * sat, hue) : '#0a0d17';   // same numbers as --plane in the stylesheet
-    }
+    // the browser's own chrome cannot be handed an oklch() colour, so a canvas turns whatever the stylesheet says into plain rgb
+    const probe = h('i', { style: { color: 'var(--sky-1)', display: 'none' } }); document.body.appendChild(probe);
+    const cx = document.createElement('canvas').getContext('2d'); cx.fillStyle = getComputedStyle(probe).color; probe.remove(); cx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = cx.getImageData(0, 0, 1, 1).data;
     let m = document.querySelector('meta[name="theme-color"]:not([media])');
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.insertBefore(m, document.head.firstChild); }
-    m.content = color;
+    m.content = `rgb(${r}, ${g}, ${b})`;
   } catch (e) { /* the media-matched fallbacks stay */ }
 }
 if (typeof matchMedia === 'function') { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => updateThemeColor()); } catch (e) { } }
 function currentTheme() { return LS.get('theme', 'system'); }
-/* Accent colour: one hue drives every brand token (see "accent themes" in the
-   stylesheet). The hexes are only the swatches' faces. */
+/* Stadium colour: one hue drives the sky, the menu, the links and every other brand token (see "stadium colours" in
+   tokens.css). The hexes are only the swatches' faces. The keys are the ones earlier versions saved. */
 const ACCENTS = [
-  { k: 'indigo', label: 'Indigo', a: '#4f6bf2', b: '#8a5cf6' },
-  { k: 'blue', label: 'Ocean', a: '#2b6ae8', b: '#3d9be9' },
-  { k: 'teal', label: 'Lagoon', a: '#0a8fb0', b: '#1fb6a6' },
-  { k: 'green', label: 'Emerald', a: '#0f9d63', b: '#37b86a' },
-  { k: 'orange', label: 'Sunset', a: '#d9560a', b: '#ef8a1e' },
-  { k: 'rose', label: 'Rose', a: '#d81f4d', b: '#e5498f' },
-  { k: 'graphite', label: 'Graphite', a: '#3b4254', b: '#6a7186' }
+  { k: 'indigo', label: 'Night game', a: '#0f2c4c', b: '#2b6ea6' },
+  { k: 'blue', label: 'Royal', a: '#1a2f86', b: '#4a6fe0' },
+  { k: 'teal', label: 'Aqua', a: '#064b57', b: '#1c98a3' },
+  { k: 'green', label: 'Kelly', a: '#0a4a2c', b: '#26945a' },
+  { k: 'orange', label: 'Sunset', a: '#6b2a08', b: '#cf6a1c' },
+  { k: 'rose', label: 'Burgundy', a: '#5f0f26', b: '#c23a5c' },
+  { k: 'graphite', label: 'Silver', a: '#23272d', b: '#737c88' }
 ];
 function currentAccent() { const a = LS.get('accent', 'indigo'); return ACCENTS.some(x => x.k === a) ? a : 'indigo'; }
 function setAccent(k) {
@@ -167,14 +156,14 @@ function settingsMenu() {
       useUsernames()
         ? 'Sleeper handles, everywhere. Team names show underneath.'
         : 'Team names, everywhere. Usernames show underneath.'),
-    group('Accent colour',
-      h('div.swatches', { role: 'radiogroup', 'aria-label': 'Accent colour' }, ACCENTS.map(a =>
+    group('Stadium colour',
+      h('div.swatches', { role: 'radiogroup', 'aria-label': 'Stadium colour' }, ACCENTS.map(a =>
         h('button.swatch' + (currentAccent() === a.k ? '.on' : ''), {
           title: a.label, 'aria-label': a.label, role: 'radio', 'aria-checked': currentAccent() === a.k ? 'true' : 'false',
           style: { background: `linear-gradient(135deg,${a.a},${a.b})` },
           onclick: () => { setAccent(a.k); render(); }
         }))),
-      (ACCENTS.find(a => a.k === currentAccent()) || ACCENTS[0]).label + ': the colour of buttons, links, the sidebar and the home banner.'),
+      (ACCENTS.find(a => a.k === currentAccent()) || ACCENTS[0]).label + ': the sky over the field, the menu and the links.'),
     S.league && S.teams && S.teams.length ? group('Your team',
       h('select', { 'aria-label': 'Your team', onchange: e => { setMyTeam(+e.target.value); settingsOpen = false; render(); } },
         S.teams.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => h('option', { value: t.rosterId, selected: t.rosterId === S.myRosterId }, t.name + (t.owner && t.owner !== t.name ? ' · ' + t.owner : '')))),
@@ -479,14 +468,16 @@ function splash() {
     h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '14px', lineHeight: '1.55' } },
       'The league ID is the long number in your league URL: sleeper.com/leagues/', h('b', '1234567890123456789'), '/team. Your league data stays in this browser. The site only counts anonymous page visits.')
   )));
-  const feats = ['week', 'roster', 'trade', 'power', 'sim', 'draft', 'stock', 'flask'];
-  const featLabel = { week: 'Live scores & win odds', roster: 'Rosters & values', trade: 'Trade calculator', power: 'Power rankings', sim: 'Season simulator', draft: 'Draft board', stock: 'Value charts', flask: 'Hypothetical sandbox' };
+  const demoKits = [KITS[0], KITS[3], KITS[2]];
   return h('div.splash',
-    h('div.sp-art',
+    h('div.sp-art', stadium(),
       h('div.sp-logo', h('div.mark', { html: MARK_SVG }), h('b', 'Fantasy Lab')),
-      h('h1', 'Trades, lineups and title odds ', h('span', 'for any Sleeper league.')),
-      h('p', 'See who is winning, what a trade is worth, and how the season plays out across a thousand simulations.'),
-      h('div.sp-feats', feats.map(k => h('span', ico(k), featLabel[k])))),
+      h('div.sp-say', h('h1', 'Win your fantasy league.'),
+        h('p', 'Live win odds, honest trade grades and a thousand simulated seasons for any Sleeper league.')),
+      h('div.sp-cards', { 'aria-hidden': 'true' }, [['week', 'Live win odds'], ['trade', 'Trade grades'], ['sim', 'Title odds']].map(([ic, label], i) => {
+        const c = h('div.tcd.c' + (i + 1), h('div.tcd-in', h('div.tcd-art', helmet(demoKits[i], { flip: i === 2 })), h('div.tcd-name', ico(ic), label)));
+        c.style.setProperty('--kit', demoKits[i][0]); c.style.setProperty('--kit2', demoKits[i][1]); c.style.setProperty('--kitink', '#fff'); return c;
+      }))),
     h('div.sp-form', box, ghLink()));
 }
 

@@ -12,11 +12,9 @@ function matchupName(T) {
   return (n.length <= (wide ? 16 : 11)) ? n : T.short;
 }
 /** One half of a matchup card: badge, name, live total, and what is behind it. */
-function matchupSide(l, T, colour) {
+function matchupSide(l, T, colour, right) {
   return h('div.tmside',
-    T.avatar
-      ? h('img.mlogo', { src: T.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' })
-      : h('div.mlogo'),
+    teamHelmet(T, { flip: !!right }),
     h('div.nm', { title: T.name + ' · ' + T.owner }, matchupName(T)),
     h('div.sc', { style: { color: colour } }, fmt(l.total, 1)),
     h('div.dt', l.banked > 0.05 ? h('span', h('b.sec', fmt(l.banked, 1)), ' scored') : h('span', 'nothing yet'),
@@ -139,16 +137,14 @@ function viewWeek() {
         // one team on each side with the odds between them: the bar reads left
         // to right as "how much of this game belongs to the team on the left"
         h('div.mvs',
-          matchupSide(g.a, g.A, 'var(--s1)'),
+          matchupSide(g.a, g.A, favA ? 'var(--text-primary)' : 'var(--text-secondary)'),
           h('div.mid',
             h('div.pcts',
-              h('span', { style: { color: favA ? 'var(--s1)' : 'var(--text-muted)' } }, pct(g.pA, 0)),
-              h('span', { style: { color: !favA ? 'var(--s2)' : 'var(--text-muted)' } }, pct(g.pB, 0))),
-            // the whole track is the two teams' colours meeting at the odds
-            h('div.bar', { style: { background: 'var(--s2)' } },
-              h('i', { style: { width: (g.pA * 100) + '%', background: 'var(--s1)' } })),
+              h('span', { class: favA ? 'lead' : '' }, pct(g.pA, 0)),
+              h('span', { class: favA ? '' : 'lead' }, pct(g.pB, 0))),
+            kitOdds(g.pA, g.A, g.B),
             h('div.cap', g.settled ? 'final' : 'win prob')),
-          matchupSide(g.b, g.B, 'var(--s2)')),
+          matchupSide(g.b, g.B, favA ? 'var(--text-secondary)' : 'var(--text-primary)', true)),
         h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '7px', textAlign: 'center' } },
           g.settled ? 'Everyone has played.'
             : `Typical result: ${(g.med >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.med), 1)} · middle 80% from `
@@ -239,9 +235,9 @@ function weekDetail(wrap, g, wk, live) {
         h('div.pcts',
           h('span', { style: { color: favA ? CA : 'var(--text-muted)' } }, pct(g.pA, 0)),
           h('span', { style: { color: !favA ? CB : 'var(--text-muted)' } }, pct(g.pB, 0))),
-        h('div.bar', { style: { background: CB } }, h('i', { style: { width: (g.pA * 100) + '%', background: CA } })),
+        oddsField(g.pA, CA, CB),
         h('div.cap', g.settled ? 'final' : 'win prob')),
-      matchupSide(g.b, g.B, CB)),
+      matchupSide(g.b, g.B, CB, true)),
     h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '7px', textAlign: 'center' } },
       g.settled ? 'Everyone has played.'
         : `Typical result: ${(g.med >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.med), 1)} · middle 80% from `

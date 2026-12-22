@@ -161,7 +161,7 @@ function h2hRadar(axes, A, B) {
 /** A scoreboard side for the two heroes. */
 function h2hSide(T, w, big, sub, fav) {
   return h('div.h2hside.' + w + (fav ? '.fav' : ''),
-    T.avatar ? h('img.h2hav', { src: T.avatar, alt: '', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.h2hav'),
+    teamHelmet(T, { flip: w === 'b' }),
     h('div.h2hnm', T.name),
     h('div.h2hpct.mono', big),
     h('div.tiny.muted', sub));
@@ -374,14 +374,14 @@ function h2hWeek(wrap, A, B, CA, CB, wk) {
   const favA = r.pA >= r.pB;
   // the answer first: who is favoured, by how much, and what the odds are, as a scoreboard
   const side = (T, w, p, m) => h('div.h2hside.' + w + (p >= 0.5 ? '.fav' : ''),
-    T.avatar ? h('img.h2hav', { src: T.avatar, alt: '', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.h2hav'),
+    teamHelmet(T, { flip: w === 'b' }),
     h('div.h2hnm', T.name),
     h('div.h2hpct.mono', pct(p, 0)),
     h('div.tiny.muted', 'to win · ' + (isLive ? 'live ' : 'projected ') + fmt(m, 1) + ' pts'));
   wrap.appendChild(h('div.h2hhero',
     side(A, 'a', r.pA, r.meanA),
     h('div.h2hmid',
-      h('div.h2hbar', { 'aria-hidden': 'true' }, h('i.a', { style: { flex: String(Math.max(r.pA, 0.02)) } }), h('i.b', { style: { flex: String(Math.max(r.pB, 0.02)) } })),
+      oddsField(r.pA, CA, CB, { cls: 'big' }),
       h('div.h2hmargin', h('span.tiny.muted', 'Typical margin'), h('b', (favA ? A.short : B.short) + ' by ' + fmt(Math.abs(r.medMargin), 1))),
       h('div.tiny.muted', 'median across ' + kfmt(r.n) + ' runs')),
     side(B, 'b', r.pB, r.meanB)));

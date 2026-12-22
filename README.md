@@ -117,8 +117,9 @@ so allow a few minutes before a hard refresh shows the change.
 | File | Why it's here |
 |---|---|
 | `index.html` | Page shell: metadata, then `css/*.css` and `js/*.js` in load order. |
-| `css/` | `tokens` (colours, themes) → `layout` (shell, cards) → `components` (page-specific parts) → `simple` (Default view, menus, share) → `responsive` (narrow screens). |
+| `css/` | `tokens` (colours, themes) → `layout` (shell, cards) → `components` (page-specific parts) → `simple` (Default view, menus, share) → `responsive` (narrow screens) → `gameday` (the look, see **Design**). |
 | `js/` | Classic scripts sharing one global scope, loaded in the order `index.html` lists them: `core` (dom helpers, storage, state) → `values`/`league`/`playoffs`/`simulation` (data and models; `playoffs` holds the bracket, season phase and next-draft order) → `ui`/`shell` (shared widgets, app frame) → one file per page → `share` → `boot`. No build step; order matters because later files use earlier ones. `sim-kernel.js` loads first: it is the random-number generator and the season loop, with no page state or DOM, so the same file also runs inside `sim-worker.js`, which plays simulations off the page's thread (opened from disk, where workers are blocked, the same kernel runs in short slices on the page instead). |
+| `fonts/` | Archivo, upright and italic, with its licence. |
 | `scripts/`, `.github/workflows/` | The daily price recorder (see **Value history**) and the test run. Not part of the site. |
 | `tests/`, `package.json` | The tests (see **Tests**). The site itself has no dependencies. |
 | `CNAME` | Tells GitHub Pages which custom domain serves this repo. |
@@ -167,9 +168,21 @@ GitHub runs both on every push.
 
 ## Design
 
+The theme is a night game: a stadium under lights, with teams and players as trading cards. The picture is kept to
+the top of a page (Home, Rosters, a player, the Simulator's podium and champion, the start screen); everything under
+it is a plain surface, so tables and numbers stay easy to read.
+
+- `js/gameday.js` draws all of it as inline SVG, with no image files: `helmet()` and `teamHelmet()`, `teamTradingCard()`,
+  `stadium()` (sky, lights, grass) and `oddsField()`, which shows win odds as a ball on a field. Every team gets a
+  colour kit of its own from `KITS`; its Sleeper logo, when it has one, goes on the helmet. `playerArt()` stands in
+  wherever a player's photo is missing.
+- `css/gameday.css` styles it and loads last. The type is Archivo (`fonts/`, open licence), served from the site itself:
+  wide italic for names, titles and scores, upright for everything else.
+- Flag yellow (`--flag`) marks one thing at a time: the page you are on, the main button, or your side of a game.
+
 Plain stylesheets in `css/`, loaded in the order **Files** gives and built on the tokens (`:root`) in
-`tokens.css`: a cool neutral surface scale, an indigo→violet brand used only for chrome (navigation, primary
-actions, focus), and the `--s1...--s8` / `--seq-*` data palette that charts and position
+`tokens.css`: a cool neutral surface scale, a night-sky brand used only for chrome (navigation, links,
+focus), and the `--s1...--s8` / `--seq-*` data palette that charts and position
 pills read from, so a chart never changes meaning with the theme. Light, dark and
 *Auto* all resolve through the same tokens.
 
@@ -184,11 +197,9 @@ pills read from, so a chart never changes meaning with the theme. Light, dark an
 - No text is set under 11px. A page redraws whole, so `focusMark`/`focusBack` put keyboard focus back
   where it was; table headings are buttons and carry `aria-sort`. Every page has its own browser title
   and its own entry in the Back button's history.
-- **Accent colour** is one hue (`--hue`, set by `data-accent` on the root) from which every
-  brand token (buttons, links, focus, sidebar tint, home banner, landing page) is derived
-  with `oklch()`. Seven themes ship (Indigo, Ocean, Lagoon, Emerald, Sunset, Rose,
-  Graphite); the choice is stored in the visitor's browser. Adding one is a single CSS line
-  plus an entry in `ACCENTS`.
+- **Stadium colour** is one hue (`--hue`, set by `data-accent` on the root) from which the sky, the sidebar, links and
+  focus rings are worked out with `oklch()`. Seven ship (Night game, Royal, Aqua, Kelly, Sunset, Burgundy, Silver);
+  the choice is stored in the visitor's browser. Adding one is a single CSS line plus an entry in `ACCENTS`.
 - **Trade calculator** is laid out as a desk: a matchup bar, two trays showing what each side
   sends with the balance and the Evaluate button between them, and one shared roster browser
   (tabs per team, search, position filters, tap to add or remove) below. Results sit directly
@@ -200,8 +211,8 @@ pills read from, so a chart never changes meaning with the theme. Light, dark an
   **Trade History** (a tray per side), the **Hypothetical** page (its waiver and sandbox modes use the
   same browser) and **Value History** (searchable player picker
   instead of a long dropdown).
-- Navigation icons are inline SVG (`ICON` in the script); there are no icon fonts, web
-  fonts or other dependencies.
+- Navigation icons are inline SVG (`ICON` in the script); there are no icon fonts and no outside
+  dependencies; the one typeface is served from `fonts/`.
 
 ---
 

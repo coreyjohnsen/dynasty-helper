@@ -66,14 +66,7 @@
 
 /* ---- home ---- */
 .banner{position:relative;overflow:hidden;display:flex;align-items:center;gap:22px;padding:28px 30px;color:#fff;
-  border-radius:calc(var(--r) + 4px);box-shadow:var(--shadow-lg);
-  background:
-    radial-gradient(520px 280px at 100% 0%, var(--glow-a), transparent 70%),
-    radial-gradient(460px 280px at 0% 110%, var(--glow-b), transparent 70%),
-    linear-gradient(135deg,var(--hero-a) 0%,var(--hero-b) 55%,var(--hero-c) 100%)}
-.banner::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:.5;
-  background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);
-  background-size:40px 40px;-webkit-mask-image:linear-gradient(100deg,transparent 30%,#000 100%);mask-image:linear-gradient(100deg,transparent 30%,#000 100%)}
+  border-radius:calc(var(--r) + 4px);box-shadow:var(--shadow-lg);}
 .banner > *{position:relative;z-index:1}
 .banner h1{font-size:32px;font-weight:750;letter-spacing:-.035em;line-height:1.08;overflow:hidden;text-overflow:ellipsis;color:#fff}
 .banner .sec{color:rgba(224,228,255,.78)}
@@ -83,13 +76,6 @@
   box-shadow:0 0 0 3px rgba(255,255,255,.18),0 12px 28px -8px rgba(0,0,0,.5)}
 /* the league's own badges, running off the right edge and fading out before
    they reach the name; decoration only, so it never carries a number */
-.heroband{position:absolute;z-index:0;top:0;right:0;bottom:0;width:min(62%,560px);
-  display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-right:24px;pointer-events:none;
-  opacity:.5;
-  -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 62%,#000 100%);
-  mask-image:linear-gradient(to right,transparent 0%,#000 62%,#000 100%)}
-.heroband img{width:54px;height:54px;border-radius:16px;object-fit:cover;flex:none;box-shadow:0 8px 18px -6px rgba(0,0,0,.5)}
-@media (max-width:820px){ .heroband{display:none} }
 
 /* ---- the headliners: your best players, lined up ----
    Decoration, so it is Default-mode only. The faces lift on hover one at a
@@ -185,9 +171,7 @@ tr.mineline td{background:color-mix(in srgb, var(--brand) 7%, transparent)}
 .pod:hover{background:var(--surface-2);border-color:var(--border);transform:translateY(-2px)}
 .pod:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 .pod .podtop{display:grid;gap:5px;justify-items:center;text-align:center;min-width:0;width:100%}
-.pod .podav{width:46px;height:46px;border-radius:13px;object-fit:cover;background:var(--surface-3);
-  box-shadow:0 2px 10px rgba(11,11,11,.14)}
-.pod.p1 .podav{width:58px;height:58px;border-radius:16px}
+
 .pod .nm{font-weight:660;font-size:13px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .pod .pododds{font-size:11.5px;color:var(--text-secondary)}
 .pod .pododds b{color:var(--s1)}
@@ -220,8 +204,7 @@ tr.mineline td{background:color-mix(in srgb, var(--brand) 7%, transparent)}
   .hunt{align-content:start}
 }
 @media (max-width:420px){
-  .pod .podav{width:38px;height:38px;border-radius:11px}
-  .pod.p1 .podav{width:46px;height:46px}
+
   .pod .nm{font-size:11.5px}
   .pod.p1 .nm{font-size:12.5px}
 }
@@ -303,23 +286,17 @@ td .pnf,.asset .pnf{vertical-align:middle}
 .mvs .mid .bar>i{position:absolute;inset:0 auto 0 0;border-radius:5px 0 0 5px;display:block}
 .mvs .mid .pcts{display:flex;justify-content:space-between;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .mvs .mid .cap{text-align:center;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted)}
-.mvs .mlogo{width:36px;height:36px;border-radius:10px;object-fit:cover;background:var(--surface-3)}
+
 @media (max-width:420px){
   .mvs{grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr);gap:7px}
   .mvs .tmside .sc{font-size:21px}
 }
-.mvs-lg{max-width:760px;margin-inline:auto;width:100%}
-.mvs-lg .tmside .sc{font-size:34px}
-.mvs-lg .mlogo{width:48px;height:48px;border-radius:14px}
-.mvs-lg .mid{padding-top:62px}
-.mvs-lg .mid .bar{height:12px;border-radius:99px}
-.mvs-lg .mid .bar>i{border-radius:99px 0 0 99px}
+
 .rankrow .pos{font-size:19px;font-weight:700;color:var(--text-muted);text-align:center;font-variant-numeric:tabular-nums}
 @media (max-width:620px){
   .rankrow{grid-template-columns:28px 1fr auto;gap:10px}
   .rankrow .hidenarrow{display:none}
 }
-
 
 /* ---- share menu and toast ---- */
 .sharepanel{width:340px}

@@ -53,65 +53,37 @@ function viewHome() {
         : S.lastWeek >= S.regEnd ? 'Regular season complete'
           : S.lastWeek ? 'Through week ' + S.lastWeek : S.offseasonPre ? 'Offseason' : 'Preseason';
 
-  /* ---- who and what ----
-     The badges of the league's own teams run across the back of the banner,
-     masked so they fade out before they reach the name. They are decoration, so
-     they only appear in the Default view, and a badge that fails to load simply
-     takes itself out — if none of them arrive the gradient is still there. */
-  const band = !isSimple() ? null : (() => {
-    const badges = S.teams.filter(t => t.avatar).slice(0, 9);
-    if (!badges.length) return null;
-    return h('div.heroband', { 'aria-hidden': 'true' }, badges.map(t =>
-      h('img', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.remove() })));
-  })();
-  wrap.appendChild(h('div.banner',
-    band,
-    S.league.avatar
-      ? h('img.heroav', { src: 'https://sleepercdn.com/avatars/' + S.league.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' })
-      : h('div.heroav'),
-    h('div', { style: { minWidth: 0, flex: 1 } },
-      h('h1', S.league.name),
-      h('div.tiny.sec', { style: { marginTop: '3px' } }, fmtStr + ' · ' + S.season + ' season · ' + S.regEnd + '-week regular season'),
-      h('div.row', { style: { gap: '7px', marginTop: '9px' } },
-        S.liveWeek ? h('span.live', h('i'), state) : h('span.tag', state),
-        me ? h('span.tag', 'You: ' + me.name) : null,
-        champ ? h('span.tag', { style: { borderColor: 'var(--warning)' } }, '🏆 ' + champ.name) : null,
-        S.league.status ? h('span.tag', String(S.league.status).replace(/_/g, ' ')) : null))));
-
-  /* ---- the week: in season it is what people came for, so it goes first ---- */
-  let weekCard = null;
-  // between weeks the next game is the one worth seeing, as long as there is one
+  /* ---- under the lights: the league, and the game you are playing in it ----
+     In season the two teams stand on the grass as cards with the odds between them; the rest of the year it is your own. */
   const cardWeek = S.liveWeek || (['regular', 'playoffs'].includes(S.phase) ? nextWeek() : null);
-  if (cardWeek && me) {
-    const g = liveMatchups(cardWeek).find(x => x.A.rosterId === me.rosterId || x.B.rosterId === me.rosterId);
-    if (g) {
-      const mine = g.A.rosterId === me.rosterId;
-      const my = mine ? g.a : g.b, th = mine ? g.b : g.a;
-      const them = mine ? g.B : g.A, p = mine ? g.pA : g.pB;
-      const pMe = p, pThem = 1 - p;
-      // the same team · odds · team layout as the This Week page, so a game reads
-      // the same wherever it appears
-      const cr = cardWeek > S.regEnd ? poRoundOfWeek(cardWeek) : null;
-      weekCard = card(cr ? 'Your ' + cr.round.name.toLowerCase() + ' game' : 'Your week ' + cardWeek,
-        S.liveWeek ? 'scored live: banked where the games are over, projected where they are not' : 'week ' + cardWeek + ': nobody has kicked off yet, so both sides are at their projections',
-        h('div', { style: { display: 'grid', gap: '16px' } },
-          h('div.mvs.mvs-lg',
-            matchupSide(my, me, 'var(--s1)'),
-            h('div.mid',
-              h('div.pcts',
-                h('span', { style: { color: pMe >= 0.5 ? 'var(--s1)' : 'var(--text-muted)' } }, pct(pMe, 0)),
-                h('span', { style: { color: pThem > 0.5 ? 'var(--s2)' : 'var(--text-muted)' } }, pct(pThem, 0))),
-              h('div.bar', { style: { background: 'var(--s2)' } },
-                h('i', { style: { width: (pMe * 100) + '%', background: 'var(--s1)' } })),
-              h('div.cap', pMe >= 0.5 ? 'you\'re favoured' : 'you\'re the underdog')),
-            matchupSide(th, them, 'var(--s2)')),
-          h('div.row', { style: { gap: '10px', justifyContent: 'center' } },
-            h('button.btn.pri', { onclick: () => goView('week') }, 'This week →'),
-            h('button.btn', { onclick: () => goView('lineup') }, 'Check my lineup'))));
-    }
+  const game = cardWeek && me ? liveMatchups(cardWeek).find(x => x.A.rosterId === me.rosterId || x.B.rosterId === me.rosterId) : null;
+  let stage = null;
+  if (game) {
+    const mine = game.A.rosterId === me.rosterId, my = mine ? game.a : game.b, th = mine ? game.b : game.a;
+    const them = mine ? game.B : game.A, p = mine ? game.pA : game.pB, cr = cardWeek > S.regEnd ? poRoundOfWeek(cardWeek) : null;
+    const side = (l, right) => h('div.hs-score' + (right ? '.r' : ''), h('b', fmt(l.total, 1)),
+      h('span', S.liveWeek ? fmt(l.banked, 1) + ' scored' : 'projected'), S.liveWeek ? h('span', l.leftN + l.liveN ? (l.leftN + l.liveN) + ' still to play' : 'everyone has played') : null);
+    stage = h('div.herostage',
+      teamTradingCard(me, { badge: 'You' }), side(my),
+      h('div.hs-mid',
+        h('div.hs-wk', cr ? cr.round.name : 'Week ' + cardWeek),
+        h('div.hs-pct', h('b' + (p >= 0.5 ? '.lead' : ''), pct(p, 0)), h('b' + (p < 0.5 ? '.lead' : ''), pct(1 - p, 0))),
+        kitOdds(p, me, them, { cls: 'big' }),
+        h('div.hs-cap', game.settled ? 'Final' : p >= 0.5 ? 'You\'re favoured to win' : 'You\'re the underdog')),
+      side(th, true), teamTradingCard(them, { flip: true }),
+      h('div.hs-go', h('button.btn.pri', { onclick: () => goView('lineup') }, 'Check my lineup'),
+        h('button.btn.ghost', { onclick: () => goView('week') }, 'See every game')));
+  } else if (champ || me) {
+    stage = h('div.herostage.solo', champ && champ !== me ? teamTradingCard(champ, { badge: 'Champion', meta: ord(1) + ' in ' + S.season }) : null,
+      me ? teamTradingCard(me, { badge: champ === me ? 'Champion' : 'You', flip: !!champ && champ !== me }) : null);
   }
+  wrap.appendChild(h('div.banner' + (stage ? '' : '.bare'), stadium(),
+    h('div.hero-hd',
+      S.league.avatar ? h('img.heroav', { src: 'https://sleepercdn.com/avatars/' + S.league.avatar, alt: '', loading: 'lazy', onerror: e => e.target.remove() }) : null,
+      h('div', { style: { minWidth: 0, flex: 1 } }, h('h1', S.league.name), h('div.hero-sub', fmtStr + ' · ' + S.season)),
+      S.liveWeek ? h('span.live', h('i'), state) : h('span.tag', state)),
+    stage));
 
-  if (weekCard) wrap.appendChild(weekCard);
   const todo = todoCard(me);
   if (todo) wrap.appendChild(todo);
   const since = sinceCard(me);
@@ -200,9 +172,7 @@ function leaguePodium(ranked, live, finished) {
       onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); RosterUI.team = t.rosterId; goView('roster'); } }
     },
       h('div.podtop',
-        t.avatar
-          ? h('img.podav', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' })
-          : h('div.podav'),
+        teamHelmet(t),
         h('div.nm', t.name),
         h('div.tiny.muted', live ? `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''} · ${fmt(t.fpts, 0)} PF` : fmt(t.power, 1) + ' rating'),
         formStrip(r),
@@ -218,7 +188,7 @@ function leaguePodium(ranked, live, finished) {
       onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); RosterUI.team = t.rosterId; goView('roster'); } }
     },
       h('div.rk', ranked.indexOf(r) + 1),
-      t.avatar ? h('img.avatar', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.avatar'),
+      teamHelmet(t),
       h('div', { style: { minWidth: 0 } },
         h('div.nm', t.name),
         h('div.tiny.muted', finished ? finishLabel(t.rosterId) : live
@@ -343,8 +313,8 @@ function valueQuadrants() {
     const cx = X(p.dyn), cy = Y(p.red), r = rOf(p), id = 'vq-' + p.t.rosterId;
     const cp = svg('clipPath', { id }); cp.appendChild(svg('circle', { cx, cy, r })); defs.appendChild(cp);
     g.appendChild(svg('circle', { cx, cy, r: r + 2, fill: 'var(--surface-1)' }));
-    g.appendChild(svg('circle', { cx, cy, r, fill: 'var(--s1)' }));
-    const ini = svg('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': Math.max(11, r * 0.95), 'font-weight': 700, fill: '#fff' });
+    g.appendChild(svg('circle', { cx, cy, r, fill: teamKit(p.t)[0] }));
+    const ini = svg('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': Math.max(11, r * 0.95), 'font-weight': 800, fill: dark(teamKit(p.t)[0]) ? '#fff' : '#0a1420' });
     ini.textContent = String(p.t.short || p.t.name || '?').charAt(0).toUpperCase(); g.appendChild(ini);
     if (p.t.avatar) {
       const im = svg('image', { href: p.t.avatar, x: cx - r, y: cy - r, width: r * 2, height: r * 2, 'clip-path': `url(#${id})`, preserveAspectRatio: 'xMidYMid slice' });

@@ -182,7 +182,7 @@ function teamCard(which, T, o) {
   o = o || {};
   const teams = o.teams || S.teams, id = o.id || ('tsel-' + which + '-' + (o.key || 'x'));
   return h('div.tpick.' + which,
-    T.avatar ? h('img.tav', { src: T.avatar, alt: '', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.tav'),
+    teamHelmet(T, { flip: which === 'b' }),
     h('div.tpick-main',
       h('label.tpick-lbl', { for: id }, o.label || (T.rosterId === S.myRosterId ? 'Your team' : which === 'a' ? 'Team A' : 'Team B')),
       o.onPick ? h('select', { id, onchange: e => o.onPick(+e.target.value) },

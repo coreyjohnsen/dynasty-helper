@@ -44,6 +44,7 @@ function tradingCard(p, opts) {
   const defTeam = String(p.team || p.id || '').toLowerCase();
   const art = h('div.pcxart' + (isDef ? '.pcxdef' : ''),
     h('div.pcxpos', p.pos),
+    isDef ? null : playerArt(p),
     isDef && defTeam ? h('img.pcxdeflogo', {
       src: 'https://sleepercdn.com/images/team_logos/nfl/' + defTeam + '.png', alt: '',
       onerror: e => { e.target.style.visibility = 'hidden'; }
@@ -142,7 +143,7 @@ function assetMiniCard(a, o) {
   const p = a.kind === 'player' ? a.ref : null;
   const tier = p ? (medalOf(p) || 'none') : 'none';
   const short = (nm) => { const w = String(nm || '').trim().split(/\s+/); return w.length > 1 ? w[0][0] + '. ' + w.slice(1).join(' ') : nm; };
-  const art = h('div.pxmart');
+  const art = h('div.pxmart', p && p.pos !== 'DEF' ? playerArt(p) : null);
   if (p && p.pos === 'DEF') art.appendChild(h('img.pxmdef', {
     src: 'https://sleepercdn.com/images/team_logos/nfl/' + String(p.team || p.id).toLowerCase() + '.png', alt: '', loading: 'lazy',
     onerror: e => { e.target.style.visibility = 'hidden'; }
@@ -225,7 +226,7 @@ function viewPlayer() {
         p.draft ? `${p.draft.year} round ${p.draft.round}, pick ${p.draft.pick}` : null].filter(Boolean).join(' · ')),
       h('div.tiny.muted', { style: { marginTop: '3px' } },
         owner ? `Rostered by ${owner.name}` + (owner.taxi.has(p.id) ? ' (taxi squad)' : owner.ir.has(p.id) ? ' (injured reserve)' : owner.starterIds.has(p.id) ? ' (projected starter)' : ' (bench)') : 'Not on any roster in this league'))));
-  const heroSlot = isSimple() ? h('div.pcxhero', tradingCardStage(p, owner)) : null;
+  const heroSlot = isSimple() ? h('div.pcxhero.onstage', stadium(), tradingCardStage(p, owner)) : null;
   wrap.appendChild(heroSlot || hdr);
 
   // ---- what the market is saying about him ----

@@ -194,15 +194,15 @@ function teamCell(t, opts) {
   // say nothing the team name doesn't; the name itself ellipsises
   const narrow = isNarrow();
   const sub = opts.sub === false ? null : (opts.sub || (narrow ? null : t.owner));
-  if (isSimple() && !narrow && t.avatar) {
+  if (isSimple() && !narrow) {
     // in simple mode the badge carries the identity, so it gets a little more room
     return h('div.tm',
-      h('img.avatar', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' }),
+      teamFace(t, 30),
       h('div', { style: { minWidth: 0 } }, h('div.nm', { title: t.name + ' · ' + t.owner }, t.name),
         sub ? h('div.tiny.muted', { style: { lineHeight: '1.2' } }, sub) : null));
   }
   return h('div.tm',
-    narrow ? null : (t.avatar ? h('img.avatar', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.avatar')),
+    narrow ? null : (t.avatar ? h('img.avatar', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' }) : teamFace(t, isSimple() ? 30 : 24)),
     h('div', { style: { minWidth: 0 } },
       h('div.nm', { title: t.name + ' · ' + t.owner }, t.name),
       sub ? h('div.tiny.muted', { style: { lineHeight: '1.2' } }, sub) : null)
@@ -218,7 +218,9 @@ function deltaTag(v, d, unit) {
   return h('span.' + cls + '.mono', { style: { fontSize: '11.5px' } }, ic + ' ' + fmt(Math.abs(v), d === undefined ? 1 : d) + (unit || ''));
 }
 function kpi(label, value, sub, tip) {
-  const e = h('div.kpi', h('div.lbl', label), h('div.val', value), sub ? h('div.sub', sub) : null);
+  // a team or player name is longer than a number, so it is set smaller and may take a second line
+  const words = typeof value === 'string' && /[A-Za-z]{4}| v /.test(value);
+  const e = h('div.kpi', h('div.lbl', label), h('div.val' + (words ? '.words' : ''), value), sub ? h('div.sub', sub) : null);
   if (tip) { e.tabIndex = 0; bindTT(e, tip); }
   return e;
 }
@@ -361,6 +363,20 @@ function oddsBar(segs, opts) {
 }
 
 /* line chart with crosshair — series: [{name,color,points:[{x,y,label}]}] */
+/** A chart drawn `W` wide is stretched to fill its card; this squeezes its words and dots back so only the plot stretches. */
+function keepShape(g, W) {
+  if (typeof ResizeObserver !== 'function') return;
+  let was = 0;
+  new ResizeObserver(() => {
+    const w = g.clientWidth || g.getBoundingClientRect().width, k = w ? W / w : 1;
+    if (Math.abs(k - was) < 0.005) return;
+    was = k;
+    $$('text,circle', g).forEach(e => {
+      const x = +(e.getAttribute('x') || e.getAttribute('cx') || 0);
+      e.setAttribute('transform', `translate(${(x * (1 - k)).toFixed(2)} 0) scale(${k.toFixed(4)} 1)`);
+    });
+  }).observe(g);
+}
 function lineChart(series, opts) {
   opts = opts || {};
   const narrow = isNarrow();
@@ -385,6 +401,7 @@ function lineChart(series, opts) {
   const Y = v => m.t + ih - (v - y0) / (y1 - y0) * ih;
   const g = svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': opts.aria || 'line chart' });
   g.style.height = H + 'px';
+  keepShape(g, W);
   /* The drawing stretches to fill its container, which is right when the
      container is narrower than the layout and wrong when it is wider: a 760-wide
      chart pulled across a 2000px monitor stretches every tick label with it. A
@@ -714,7 +731,7 @@ function bracketView(sim) {
           background: 'color-mix(in srgb, var(--s1) 9%, var(--surface-1))', textAlign: 'center'
         }
       },
-        h('div', { style: { fontSize: '22px', lineHeight: 1 } }, '🏆'),
+        h('div.br-cup', ico('cup')),
         h('div', { style: { display: 'grid', placeItems: 'center', marginTop: '6px' } }, teamFace(sim.champion.team, 40)),
         h('div', { style: { fontWeight: 700, marginTop: '5px' } }, sim.champion.team.name),
         h('div.tiny.muted', ord(sim.champion.seed) + ' seed · ' + sim.champion.w + '-' + sim.champion.l))));
