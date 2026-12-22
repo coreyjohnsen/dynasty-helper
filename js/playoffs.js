@@ -458,49 +458,92 @@ function poGameScores(g) {
   }
   return { a, b, live };
 }
-function bracketGameView(g, opts) {
-  opts = opts || {};
-  const sim = S.sim && S.sim.by ? S.sim.by : null;
-  const sc = poGameScores(g);
-  const showPts = g.played || sc.live;
-  const side = (rid, from, pts, other) => {
-    const T = rid !== null ? S.teamById[rid] : null;
-    const won = g.winner !== null && g.winner === rid, lost = g.winner !== null && rid !== null && g.winner !== rid;
-    const seed = rid !== null ? S.po.seedOf[rid] : null;
-    const label = T ? T.name : (from ? (from.kind === 'w' ? 'Winner of ' : 'Loser of ') + 'game ' + from.m : 'TBD');
-    return h('div.brteam' + (won ? '.won' : '') + (lost ? '.lost' : '') + (rid !== null && rid === S.myRosterId ? '.mine' : '') + (rid === null ? '.tbd' : ''),
-      { title: T ? T.name + ' · ' + T.owner : label },
-      h('span.brseed', seed ? seed : ''),
-      T ? teamFace(T, 20) : h('span.tface.brnone'),
-      h('span.brname', T ? (isNarrow() ? T.short : matchupName(T)) : label),
-      !showPts && sim && rid !== null && sim[rid] && g.winner === null && !opts.noOdds ? h('span.brodds', pct(sim[rid].title, 0)) : null,
-      showPts && rid !== null ? h('span.brpts' + (sc.live ? '.brlive' : ''), fmt(pts, 1)) : null);
+/* A bracket is a tree, so it is laid out as one: round one fills the rows, and every later game sits half way between the two
+   that feed it, joined by lines. `rounds[r][k]` is the game in slot k of round r, or null; its feeders are slots 2k and
+   2k + 1 of the round before. A seed with a week off is a slot with one team in it. */
+function bracketTree(o) {
+  const R = o.rounds.length, me = S.myRosterId, champCol = !!o.end;
+  const row = (x) => {
+    const t = x.team, pts = x.pts !== undefined && x.pts !== null;
+    return el('span.bk-t' + (x.won ? '.bk-won' : '') + (x.lost ? '.bk-lost' : '') + (t && t.rosterId === me ? '.bk-me' : ''),
+      el('i.bk-sd', x.seed ? String(x.seed) : ''), t ? mark(t) : el('span.bk-no'),
+      t ? el('button.bk-n', { type: 'button', title: t.name + ' · ' + t.owner, onclick: () => toTeam(t) }, t.name) : el('span.bk-n.bk-tbd', x.label || 'To be decided'),
+      x.odds !== undefined ? el('small.bk-od', pct(x.odds, 0)) : null, pts ? el('b.bk-p' + (x.live ? '.p-live' : ''), fmt(x.pts, 1)) : x.bye ? el('small.bk-bye', 'bye') : null);
   };
-  const tag = g.p === 3 ? '3rd place' : g.p && g.p > 3 ? ord(g.p) + ' place' : null;
-  return h('div.brgame' + (g.live ? '.brlive' : '') + (g.main ? '' : '.minor'),
-    tag ? h('div.brtag', tag) : null,
-    side(g.a, g.af, sc.a), side(g.b, g.bf, sc.b));
+  const box = g => el('div.bk-g' + (g.b ? '' : '.bk-solo') + (g.live ? '.bk-live' : ''), { title: g.tip || null }, g.tag ? el('small.bk-tag', g.tag) : null, row(g.a), g.b ? row(g.b) : null);
+  const winner = g => g ? [g.a, g.b].find(x => x && x.team && (x.won || x.bye)) : null;
+  const cells = [];
+  o.rounds.forEach((list, r) => {
+    const span = 1 << r, last = r === R - 1;
+    for (let k = 0; k < 1 << (R - 1 - r); k++) {
+      const g = list[k], w = winner(g);
+      // the line out of a game carries its winner, in your colour when that is you
+      const out = !g || (last && !champCol) ? '' : last ? '.bk-out' : k % 2 ? '.bk-up' : '.bk-down', lit = w ? w.team.rosterId === me ? '.bk-mine' : '.bk-lit' : '';
+      cells.push(el('div.bk-c' + out + lit + (g && r && (o.rounds[r - 1][2 * k] || o.rounds[r - 1][2 * k + 1]) ? '.bk-in' + (g.a.team && g.b && g.b.team ? '.bk-set' : '') : ''), { style: { gridColumn: String(r + 1), gridRow: (2 + k * span) + ' / span ' + span } }, g ? box(g) : null));
+    }
+  });
+  const rows = 1 << (R - 1);
+  return scrollBox(el('div.bk', { style: { '--r': R, '--n': rows } }, el('div.bk-grid' + (champCol ? '.bk-has' : ''),
+    o.heads.map((x, r) => el('div.bk-h', { style: { gridColumn: String(r + 1), gridRow: '1' } }, el('b', x.name), el('small', x.sub))),
+    champCol ? el('div.bk-h.bk-eh', { style: { gridColumn: String(R + 1), gridRow: '1' } }, el('b', o.endName)) : null,
+    cells, champCol ? el('div.bk-end', { style: { gridColumn: String(R + 1), gridRow: '2 / span ' + rows } }, o.end) : null,
+    (o.extra || []).map((l, r) => l.length ? el('div.bk-x', { style: { gridColumn: String(r + 1), gridRow: String(2 + rows) } }, l.map(box)) : null))));
 }
-/** The whole bracket as columns, one per round. */
+/** The team that won it, big, for the end of the tree. */
+function bracketChamp(t, line) { return el('div.bk-ch', { style: teamVars(t) }, ico('cup'), bigMark(t), el('button.bk-n', { type: 'button', onclick: () => toTeam(t) }, t.name), line ? el('small', line) : null); }
+
+/** Sleeper's bracket as a tree. The feeders are followed back from the final; anything they do not reach takes a free slot in its round. */
 function bracketCard(opts) {
   opts = opts || {};
   const po = S.po;
   if (!po || !po.real) return null;
-  const cols = po.rounds.map(rd => {
-    const games = rd.games.filter(g => opts.all || g.main || rd.r === po.layout.R);
-    if (!games.length) return null;
-    const wk = rd.weeks.length ? 'week ' + rd.weeks.join(' & ') : '';
-    return h('div.brcol',
-      h('div.brhead', h('b', rd.name), h('span.tiny.muted', wk)),
-      h('div.brgames', games.map(g => bracketGameView(g, opts))));
-  }).filter(Boolean);
-  const champ = po.champion !== null ? S.teamById[po.champion] : null;
-  const note = po.done && champ ? champ.name + ' won it'
-    : S.liveWeek && S.liveWeek > S.regEnd ? 'scores are live, with unplayed players at their projections'
-      : (S.sim && S.sim.by ? 'the percentages are each team\'s simulated title odds' : 'seeds on the left of each name');
-  return card(opts.title || 'Playoff bracket', note,
-    h('div', scrollBox(h('div.bracket', cols)),
-      po.byes.length ? h('div.tiny.muted', { style: { marginTop: '10px' } }, 'Bye: ' + po.byes.map(r => poTeamName(r)).join(', ')) : null));
+  const R = po.layout.R, sim = S.sim && S.sim.by && !opts.noOdds ? S.sim.by : null, rounds = [], used = new Set(), final = po.final;
+  for (let r = 0; r < R; r++) rounds.push(new Array(1 << (R - 1 - r)).fill(null));
+  const view = g => {
+    const sc = poGameScores(g), show = g.played || sc.live, one = !show && !opts.noOdds && g.winner === null && g.a !== null && g.b !== null && g.weeks.length === 1;
+    const p = one || (sc.live && g.weeks.length === 1 && g.winner === null) ? liveWinProb(S.teamById[g.a], S.teamById[g.b], g.weeks[0]).pA : null;
+    const side = (rid, from, pts, odds) => ({
+      team: rid !== null ? S.teamById[rid] : null, seed: rid !== null ? po.seedOf[rid] : null, won: g.winner !== null && g.winner === rid, lost: g.winner !== null && rid !== null && g.winner !== rid,
+      label: from ? (from.kind === 'w' ? 'Winner' : 'Loser') + ' of ' + (feeders(from.m) || 'game ' + from.m) : null,
+      pts: show && rid !== null ? pts : null, live: sc.live, odds: p === null ? undefined : odds
+    });
+    return { a: side(g.a, g.af, sc.a, p), b: side(g.b, g.bf, sc.b, 1 - p), live: g.live, tag: g.p === 3 ? '3rd place' : g.p > 3 ? ord(g.p) + ' place' : null };
+  };
+  const feeders = m => { const f = po.byId[m]; return f && f.a !== null && f.b !== null ? S.teamById[f.a].short + ' v ' + S.teamById[f.b].short : null; };
+  const put = (g, r, k) => {
+    rounds[r][k] = view(g); used.add(g.id);
+    if (!r) return;
+    [[g.a, g.af], [g.b, g.bf]].forEach(([rid, from], i) => {
+      const src = from && from.kind === 'w' ? po.byId[from.m] : rid !== null ? po.rounds[r - 1].games.find(x => x.main && x.winner === rid) : null;
+      if (src && src.r === r && !used.has(src.id)) put(src, r - 1, 2 * k + i);
+      else if (rid !== null && !src) rounds[r - 1][2 * k + i] = { a: { team: S.teamById[rid], seed: po.seedOf[rid], bye: true }, b: null };
+    });
+  };
+  if (final) put(final, R - 1, 0);
+  // latest round first: placing a semifinal places the games that fed it
+  po.rounds.slice().reverse().forEach(rd => rd.games.filter(g => g.main && !used.has(g.id)).forEach(g => { const at = rounds[rd.r - 1].indexOf(null); if (at >= 0) put(g, rd.r - 1, at); }));
+  const extra = po.rounds.map(rd => rd.games.filter(g => !used.has(g.id) && (g.main || opts.all || rd.r === R)).map(view));
+  const champ = po.champion !== null ? S.teamById[po.champion] : null, live = S.liveWeek && S.liveWeek > S.regEnd;
+  const alive = sim && !champ ? Array.from(po.alive).filter(rid => sim[rid]).sort((a, b) => sim[b].title - sim[a].title).slice(0, 6) : [];
+  const end = champ ? bracketChamp(champ, S.season + ' champion') : alive.length ? el('div.bk-race', alive.map(rid => { const t = S.teamById[rid], v = sim[rid].title; return el('div' + (rid === S.myRosterId ? '.bk-me' : ''), { style: teamVars(t) }, mark(t), el('span', t.name), el('b', pct(v, 0)), el('u', el('i', { style: { width: v * 100 + '%' } }))); })) : null;
+  const note = champ ? champ.name + ' won it' : live ? 'live scores, with everyone still to play at his projection' : sim ? 'the percentages are the chance of winning that game' : 'top ' + po.field.length + ' teams';
+  return card(opts.title || 'Playoff bracket', note, bracketTree({
+    rounds, extra, end, endName: champ ? 'Champion' : 'To win it all',
+    heads: po.rounds.map(rd => ({ name: rd.name, sub: (rd.weeks.length ? 'week ' + rd.weeks.join(' & ') : '') + (rd.weeks.includes(S.liveWeek) ? ', live' : '') }))
+  }));
+}
+/** The same tree for a season the simulator played out, followed back from its final. */
+function bracketView(sim) {
+  const L = sim.bracket, R = L.length, rounds = [], extra = L.map(() => []); if (!R) return null;
+  for (let r = 0; r < R; r++) rounds.push(new Array(1 << (R - 1 - r)).fill(null));
+  const put = (g, r, k) => {
+    const side = (x, pts) => ({ team: x.team, seed: x.seed, pts, won: g.win === x, lost: g.win !== x });
+    rounds[r][k] = { a: side(g.a, g.aPts), b: side(g.b, g.bPts), tip: g.win.team.name + ' by ' + fmt(g.margin, 1) + [[g.a, g.aTop], [g.b, g.bTop]].filter(x => x[1]).map(([x, p]) => '\n' + x.team.name + ': ' + p.name + ' ' + fmt(p.pts, 1)).join('') };
+    if (r) [g.a, g.b].forEach((x, i) => { const src = L[r - 1].games.find(y => y.win === x); if (src) put(src, r - 1, 2 * k + i); else rounds[r - 1][2 * k + i] = { a: { team: x.team, seed: x.seed, bye: true }, b: null }; });
+  };
+  put(L[R - 1].games[0], R - 1, 0);
+  const c = sim.champion;
+  return bracketTree({ rounds, extra, heads: L.map((x, i) => ({ name: !i && R > 2 && x.byes && x.byes.length ? 'Wild card' : x.name, sub: 'week ' + x.week })), endName: 'Champion', end: c ? bracketChamp(c.team, ord(c.seed) + ' seed, ' + c.w + '-' + c.l) : null });
 }
 /** A tone-coloured chip for a team's playoff status. */
 function statusTag(rid) {

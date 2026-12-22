@@ -471,8 +471,6 @@ table.tbl th.sortable:hover{color:var(--text-primary)}
 .sg-pct{font-size:30px;font-weight:760;line-height:1.05;font-variant-numeric:tabular-nums}
 .sg-vs{align-self:center;font-size:11px;font-weight:700;color:var(--text-muted);}
 
-.brkv{display:grid;gap:18px}
-.brkv>div{display:grid!important;gap:9px!important}
 .wkstrip{display:flex;gap:5px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
 .wkstrip .btn{flex:none}
 @media (max-width:620px){
@@ -631,29 +629,6 @@ body.imodal-open{overflow:hidden}
 .fabanner>div{display:grid;gap:3px}
 .fabanner-ic{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:var(--r-sm);background:var(--s4);color:#fff}
 .fabanner-ic svg{width:15px;height:15px}
-
-/* ---- playoff bracket: one column per round, scrolls sideways when the rounds do not fit ---- */
-.bracket{display:flex;gap:18px;align-items:stretch;min-width:max-content;padding:2px 2px 6px}
-.brcol{display:flex;flex-direction:column;gap:10px;width:216px;flex:none}
-.brhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13.5px}
-.brgames{display:flex;flex-direction:column;justify-content:space-around;gap:12px;flex:1}
-.brgame{position:relative;border-radius:var(--r-sm);background:var(--surface-2);overflow:hidden}
-.brgame.brlive{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
-.brgame.minor{opacity:.85}
-.brtag{padding:3px 9px 0;font-size:11px;font-weight:650;color:var(--text-muted)}
-.brteam{display:flex;align-items:center;gap:7px;padding:6px 9px;font-size:13.5px;min-height:34px}
-.brteam+.brteam{border-top:1px solid var(--border)}
-.brteam.won{font-weight:700}
-.brteam.lost{color:var(--text-muted)}
-.brteam.mine{background:var(--brand-soft)}
-.brteam.tbd{color:var(--text-muted);font-style:italic}
-.brseed{width:15px;text-align:right;font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums;flex:none}
-.brname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.brpts,.brodds{font-variant-numeric:tabular-nums;font-size:13px;flex:none}
-.brpts.brlive{color:var(--brand);font-weight:650}
-.brodds{color:var(--text-muted)}
-.tface.brnone{display:inline-block;width:20px;height:20px;border-radius:50%;border:1px dashed var(--border-strong);flex:none}
-@media (max-width:759px){.brcol{width:184px}}
 
 /* home stat cards: on a phone two to a row, and an odd one out takes the whole row */
 

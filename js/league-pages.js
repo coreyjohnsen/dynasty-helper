@@ -91,11 +91,11 @@ function scoutTeam(t) {
    starters, what stands behind them, and whether anyone is a difference-maker.
    All three come out of the same numbers the rest of the app already has. */
 const DEPTH_SHAPES = {
-  thin: { tag: 'THIN', label: 'Thin', want: 'a starter', colour: 'var(--s8)' },
-  topHeavy: { tag: 'TOP', label: 'Top-heavy', want: 'depth', colour: 'var(--s4)' },
-  committee: { tag: 'FLAT', label: 'Committee', want: 'a difference-maker', colour: 'var(--s7)' },
-  deep: { tag: 'DEEP', label: 'Strong and deep', want: null, colour: 'var(--s1)' },
-  covered: { tag: 'OK', label: 'Covered', want: null, colour: 'var(--text-muted)' }
+  thin: { label: 'Needs a starter', short: 'starter', colour: 'var(--s8)', say: 'too little in the starting lineup' },
+  topHeavy: { label: 'Needs depth', short: 'depth', colour: 'var(--s4)', say: 'good starters, nobody behind them' },
+  committee: { label: 'Needs a star', short: 'star', colour: 'var(--s7)', say: 'several similar players, no standout' },
+  deep: { label: 'Can sell', short: 'can sell', colour: 'var(--s3)', say: 'strong, with good players on the bench' },
+  covered: { label: 'Fine', short: 'fine', colour: 'var(--dim)', say: 'nothing to fix' }
 };
 
 /** One team's group at one position, as a shape rather than a total. */
@@ -155,26 +155,27 @@ function shapeVerdict(e, b) {
   e.zStart = (e.startAvg - b.start) / b.startSd;
   e.zDepth = (e.nextUp - b.depth) / b.depthSd;
   e.hasStar = e.top >= b.elite && b.elite > 0;
-  const nm = (p) => p ? p.name : 'nobody';
-  if (e.bodies < Math.ceil(e.need) - 0.001 || e.zStart <= -0.85) {
+  const few = e.bodies < Math.ceil(e.need) - 0.001;
+  // a group near the top of the league is not short of a starter, however few it has: what it is short of is cover
+  if (e.zStart <= -0.85 || (few && e.zStart < 0.2)) {
     e.shape = 'thin';
     // not enough bodies and enough bodies who are not good enough are both thin,
     // and a manager hears them as different problems
-    e.note = e.bodies < Math.ceil(e.need) - 0.001
-      ? `${e.bodies} startable for ${fmt(e.need, 1)} slot${e.need === 1 ? '' : 's'}. They have to buy one.`
-      : `${e.bodies} bodies but only ${fmt(e.startAvg, 1)} a slot against a league ${fmt(b.start, 1)}. Enough players, not enough quality.`;
-  } else if (e.zStart >= 0.2 && (e.zDepth <= -0.45 || e.cliff >= Math.max(3, 0.45 * e.last))) {
+    e.note = few
+      ? `${e.bodies ? 'Only ' + e.bodies : 'Nobody'} worth starting, for ${Math.ceil(e.need)} spot${Math.ceil(e.need) === 1 ? '' : 's'}${e.need % 1 ? ' counting flex' : ''}.`
+      : `Starters average ${fmt(e.startAvg, 1)}; the league gets ${fmt(b.start, 1)}.`;
+  } else if (e.zStart >= 0.2 && (few || e.zDepth <= -0.45 || e.cliff >= Math.max(3, 0.45 * e.last))) {
     e.shape = 'topHeavy';
-    e.note = `${nm(e.best)} carries it and the next man up is ${fmt(e.nextUp, 1)} a week. A bye or a knock costs them ${fmt(Math.max(0, e.cliff), 1)}.`;
+    e.note = e.cliff > 0.5 ? `Lose a starter and the next man up scores ${fmt(e.nextUp, 1)}, ${fmt(e.cliff, 1)} fewer.` : 'Nobody on the bench is worth starting.';
   } else if (!e.hasStar && e.bodies >= e.n + 1 && e.spread <= 0.22 * e.startAvg) {
     e.shape = 'committee';
-    e.note = `${e.bodies} of much the same player and nobody above ${fmt(e.elite, 1)}. They would send two for one better one.`;
+    e.note = `${e.bodies} similar players and nobody above ${fmt(e.elite, 1)}. Two for one better one suits them.`;
   } else if (e.zStart >= 0.4 && e.zDepth >= 0.35) {
     e.shape = 'deep';
-    e.note = `${fmt(e.startAvg, 1)} from the starters and ${fmt(e.nextUp, 1)} still on the bench. They can sell from it.`;
+    e.note = `Starters average ${fmt(e.startAvg, 1)} and the next man up still scores ${fmt(e.nextUp, 1)}.`;
   } else {
     e.shape = 'covered';
-    e.note = `${fmt(e.startAvg, 1)} a week from the starters against a league ${fmt(e.lgStart, 1)}, with ${fmt(e.nextUp, 1)} behind them.`;
+    e.note = `Starters average ${fmt(e.startAvg, 1)}, near the league's ${fmt(e.lgStart, 1)}.`;
   }
   e.verdict = DEPTH_SHAPES[e.shape];
   return e;
@@ -204,15 +205,15 @@ function depthOpenings(me) {
           team: t, pos: p, kind: th.shape === 'thin' ? 'starter' : 'depth', them: th, me: my,
           offer: my.spareBest, ask: th.shape === 'thin' ? 'a real price' : 'a modest price',
           why: th.shape === 'thin'
-            ? `They are ${th.bodies} startable for ${fmt(th.need, 1)} slots. You can spare ${my.spareBest.name}.`
-            : `${th.best ? th.best.name : 'Their starter'} is carrying it with ${fmt(th.nextUp, 1)} behind him. ${my.spareBest.name} is your ${ord(my.n + 1)} ${p} and would start for them in a pinch.`,
+            ? th.note + ' You can spare ' + my.spareBest.name + '.'
+            : `${th.note} ${my.spareBest.name} is only your ${ord(my.n + 1)} ${p}.`,
           score: (th.shape === 'thin' ? 0.2 : 1.0) + Math.max(0, -th.zDepth) * 0.6 + Math.max(0, my.spare) * 0.3
         });
       } else if (th.shape === 'committee' && my.hasStar && my.bodies >= my.n + 1 && my.best) {
         out.push({
           team: t, pos: p, kind: 'consolidate', them: th, me: my,
           offer: my.best, ask: 'two of theirs',
-          why: `They have ${th.bodies} similar ${p}s and nobody above ${fmt(th.elite, 1)}. ${my.best.name} is the player that breaks the tie, and you have ${my.bodies} bodies to fall back on.`,
+          why: `They have ${th.bodies} similar ${p}s and no standout. You have ${my.bodies} worth starting, so you can move the best one for two of theirs.`,
           score: 1.2 + (my.bodies - my.n) * 0.25 + Math.max(0, my.zStart) * 0.3
         });
       }

@@ -268,7 +268,7 @@ replaces the league or team this browser remembers.
 For every partner it builds candidate trades from two sources: an enumeration of
 common shapes (1-for-1, 2-for-1, 1-for-2, and 3-for-1 / 1-for-3 in the shape modes),
 and an assembly step that starts from each side's actual needs (the holes and
-surpluses from GM Scout) and builds 2-for-2 / 3-for-2 packages around them. Each
+surpluses from Team Needs) and builds 2-for-2 / 3-for-2 packages around them. Each
 candidate must clear four checks, then is ranked:
 
 - **Value balance**: within the chosen tolerance after a stud premium: a package's
@@ -301,7 +301,7 @@ run to compare against. The player page explains any flag in words.
 Three modes behind one picker (Season odds, Single week, Play a season). Every team is drawn with its
 Sleeper avatar (a coloured initial when it has none). On a phone the season table becomes ranked cards
 with playoff and title meters, each "game that matters" shows both teams in both worlds side by side,
-and the replay bracket reads top to bottom instead of scrolling sideways. Wide screens keep the tables.
+and the bracket puts each score under its team's name so three rounds fit side by side. Wide screens keep the tables.
 
 ## Age curves
 
@@ -340,6 +340,11 @@ are untouched. **Settings → Injury return dates** switches all of it off and s
 
 The app reads the season phase from Sleeper (`pre`, `regular`, `playoffs`, `offseason`; `js/playoffs.js`).
 
+- **Team Needs.** Each position on each team gets one verdict (`DEPTH_SHAPES` in `js/league-pages.js`): needs a
+  starter, needs a star, needs depth, fine, or can sell. It is judged on what the starters score against the league, what
+  stands behind them and whether anyone is a standout, and the same colour means the same verdict across the page.
+- **The bracket** (`bracketTree` in `js/playoffs.js`) is a grid whose rows are the first round, so a later game always
+  centres between the two that feed it. The real bracket, the final one and a simulated season all use it.
 - **Playoffs.** Sleeper's winners and losers brackets are read and drawn on Home, This Week and the
   Simulator, with live scores. The simulator plays the real bracket: decided games stay fixed and only
   what is left is drawn, so title odds are exact for the teams still alive. Week pages, Start / Sit and
@@ -382,7 +387,7 @@ When the draft picked on **Draft Board** is a rookie draft that has not finished
 opens with it: who is on the clock, your picks left, and who should still be there at your next one. **Best
 available** lists this year's rookies (Sleeper's `years_exp` of 0) that nobody has rostered or drafted, by
 value. **The next picks** is a value mock: each team in turn takes the best value left, leaning to a position
-GM Scout says it is short at when two players are close. Pick order follows the draft's type (snake, linear,
+Team Needs says it is short at when two players are close. Pick order follows the draft's type (snake, linear,
 third-round reversal) and traded picks. While Sleeper says the draft is live the page checks for new picks
 every 15 seconds, only while you are on it. Before the NFL draft (late April) Sleeper has no incoming class,
 and the page says so. Grading picks against slot par waits until the draft is complete.
