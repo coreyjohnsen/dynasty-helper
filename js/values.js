@@ -509,7 +509,7 @@ async function loadWeeklyProjections(ids, season, onProgress) {
     mode = ok || ids.some(id => fresh(players[id])) ? 'player' : 'saved';
   }
   // full only when the weekly answer covers most of the season: that is when "no line" means "not expected to play"
-  S.projInfo = { mode, full: mode === 'weekly' && Object.keys(weeks).length >= 12, at: now };
+  S.projInfo = { mode, full: mode === 'weekly' && Object.keys(weeks).length >= 12, weeks: Object.keys(weeks).map(Number), at: now };
   if (changed) await idbSet(key, { weeks, players });
   return have;
 }

@@ -383,7 +383,13 @@ function applyProjections() {
     p.projSeason = sum(all);
     p.projGames = all.length;
     const rest = [];
-    for (let k = Math.max(1, S.lastPlayed + 1); k <= S.horizon; k++) if (w[k]) rest.push(w[k].p);
+    // Sleeper lists everyone it expects to play, so a healthy man with no line in a week his team plays counts as a zero.
+    // Leaving the week out would price a backup on the one game he started. (An injured player's weeks are handled later.)
+    const zeros = S.projInfo && S.projInfo.full && S.nflSched && p.team && !p.injury;
+    for (let k = Math.max(1, S.lastPlayed + 1); k <= S.horizon; k++) {
+      if (w[k]) rest.push(w[k].p);
+      else if (zeros && nflGame(p.team, k) && S.projInfo.weeks.includes(k)) rest.push(0);
+    }
     p.ppg = rest.length ? mean(rest) : mean(all);
     // in a redraft league the two timelines are the same one, so the future
     // projection has to follow the real weekly lines rather than the value curve

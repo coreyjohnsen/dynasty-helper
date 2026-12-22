@@ -15,6 +15,15 @@ test('What to do this week finds a benched starter, an empty spot and a trade', 
   });
   assert.ok(r.clean < 0.3); assert.ok(r.hole > 0.3); assert.ok(r.ins.includes(r.who)); assert.match(r.text, /empty|Start /);
 });
+test('no trade on the list costs the lineup more than two points a week', async () => {
+  const pg = await open(); await load(pg);
+  const worst = await pg.evaluate(async () => {
+    let low = 0;
+    for (const t of S.teams.slice(0, 6)) { S._idea = null; const i = tradeIdea(t); while (i.state === 'busy') await new Promise(r => setTimeout(r, 20)); if (i.r) low = Math.min(low, i.r.myAfter.now - i.r.myBase.now); }
+    return low;
+  });
+  assert.ok(worst > -2, String(worst));
+});
 test('a started player whose game has begun is not touched', async () => {
   const pg = await open(); await load(pg);
   assert.equal(await pg.evaluate(() => S.teams.every(t => { const wk = S.liveWeek, a = lineupAdvice(t, wk); return a.swaps.every(s => ['upcoming', 'bye'].includes(livePlayerState(s.in, wk)) && (!s.out || ['upcoming', 'bye'].includes(livePlayerState(s.out, wk)))); })), true);

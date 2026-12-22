@@ -16,7 +16,7 @@ for (const dynasty of [true, false]) for (const q of [1, 2]) for (const t of [8,
   FORMATS.push({ dynasty, q, t, p, file: `${dynasty ? 'd' : 'r'}-q${q}-t${t}-p${p}.json` });
 export const urlFor = (f) => `https://api.fantasycalc.com/values/current?isDynasty=${f.dynasty}&numQbs=${f.q}&numTeams=${f.t}&ppr=${f.p}&includeAdp=false`;
 
-const MIN_PLAYERS = 150;       // a real list prices several hundred (redraft lists are the shorter ones)
+const MIN_PLAYERS = 100;       // a real list prices about 400 players for dynasty and 190 for redraft
 const DAILY_FOR = 180;         // days kept one by one; older than this, one day a week is enough for a chart
 
 /** { sleeperId: value } from one of FantasyCalc's lists. Picks have no Sleeper ID and are left out. */

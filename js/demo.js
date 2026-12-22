@@ -78,8 +78,9 @@ async function demoBuild() {
     let best = -1, bv = -1;
     for (let i = 0; i < Math.min(left.length, 60); i++) {
       const p = left[i]; if (have.filter(x => x.pos === p.pos).length >= cap[p.pos]) continue;
-      // half the managers draft for this year, half for the years after
-      const taste = (t % 2 ? 0.55 * p.v + 0.75 * p.rv : 1.25 * p.v + 0.05 * p.rv) * (0.8 + 0.4 * demoRand('taste' + t + p.id));
+      // half the managers draft for this year, half for the years after; the visitor's team is one of the first kind, so the
+      // season it opens on is worth playing
+      const taste = (t === 0 || t % 2 ? 0.55 * p.v + 0.75 * p.rv : 1.25 * p.v + 0.05 * p.rv) * (0.8 + 0.4 * demoRand('taste' + t + p.id));
       if (taste > bv) { bv = taste; best = i; }
     }
     if (best >= 0) have.push(left.splice(best, 1)[0]);

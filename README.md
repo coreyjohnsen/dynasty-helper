@@ -36,7 +36,8 @@ itself, and weekly projections are re-scored through that league's own
 **Projections** (`js/values.js`) come from Sleeper's league-wide weekly feed, one request a week of the
 season, which covers free agents as well as rostered players. If that feed fails, the page asks for each
 rostered player separately, as it used to. Results are stored per season *and* per scoring settings, each
-week with its own age, and a failed request is never stored.
+week with its own age, and a failed request is never stored. The feed lists everyone expected to play, so a
+healthy player missing from a week his team plays counts as zero that week.
 
 Responses are cached in the visitor's own browser: the player database for 12
 hours (IndexedDB), weekly projections for 6 hours (IndexedDB), trade values for 4
@@ -211,7 +212,8 @@ The card near the top of Home during the season (`js/todo.js`). At most three th
 - **Lineup**: the lineup set on Sleeper against the best one still possible. Anyone whose game has started
   stays where they are.
 - **Waiver wire**: a free agent who fills a hole this week, otherwise the biggest lasting upgrade.
-- **Trade**: the Trade Finder's first idea for your team, worked out in the background.
+- **Trade**: the Trade Finder's first idea for your team that does not cost your lineup more than two points a
+  week, worked out in the background.
 
 **Since your last visit** appears under it when something changed: your players' value moves and injury
 tags, and trades in the league. It compares with a note kept in this browser; reopening the page within

@@ -54,7 +54,8 @@ function tradeIdea(T) {
   const slot = S._idea = { key, state: 'busy', r: null };
   setTimeout(() => {
     if (S._idea !== slot || !S.league) return;
-    try { slot.r = findTrades(T, isDynasty() ? windowToMode(T.window) : 'any', 0.14, {}).list[0] || null; } catch (e) { console.error(e); }
+    // a rebuild may be right to sell its best player, but that is not something to put on a list for this week
+    try { slot.r = findTrades(T, isDynasty() ? windowToMode(T.window) : 'any', 0.14, {}).list.find(r => r.myAfter.now - r.myBase.now > -2) || null; } catch (e) { console.error(e); }
     slot.state = 'done';
     if (S.view === 'home') renderQuietly();
   }, 60);

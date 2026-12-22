@@ -18,6 +18,15 @@ test('projections come from the league-wide feed and cover free agents', async (
   assert.equal(count('/projections/nfl/player/'), 0); assert.ok(count('/projections/') <= 18);
   assert.equal(await pg.evaluate(() => freeAgents().slice(0, 20).every(p => p.wk)), true);
 });
+test('a backup projected for one start is not priced as a starter', async () => {
+  const pg = await open(); await load(pg);
+  const r = await pg.evaluate(() => {
+    const p = freeAgents().find(x => !x.injury && x.team && x.wk && x.ppg > 1), was = p.ppg, keep = Object.keys(p.wk).map(Number).filter(k => k > S.lastPlayed)[0];
+    S.wproj[p.id] = { [keep]: p.wk[keep] }; applyProjections(); const now = p.ppg;
+    S.projInfo.full = false; applyProjections(); return { was, now, unknown: p.ppg };
+  });
+  assert.ok(r.now < r.was / 2, JSON.stringify(r)); assert.ok(r.unknown > r.now, 'only when the feed covers everybody');
+});
 test('without the league-wide feed it asks player by player, and a failure is not kept', async () => {
   const pg = await open(); mock.fail['season_type=regular&position'] = { __status: 500 };
   await load(pg); assert.ok(count('/projections/nfl/player/') > 200);
