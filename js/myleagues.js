@@ -43,7 +43,7 @@ async function loadMyLeagues() {
  *  league cannot swap the person. */
 function myLeaguesUser() {
   const saved = LS.get('me', null);
-  if (saved) return String(saved);
+  if (saved && !demoOn()) return String(saved);
   const me = S.teamById[S.myRosterId];
   return me && me.ownerId ? String(me.ownerId) : null;
 }

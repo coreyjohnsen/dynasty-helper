@@ -267,10 +267,10 @@ function simulateAsync(nSims, opts, onProgress) {
  *  Redraws only if you are still on the page that asked, so it never pulls a typing cursor away. */
 function runSeasonSim(n, then) {
   if (S._simRun) return S._simRun;
-  const view = S.view;
+  const view = S.view, t0 = performance.now();
   const done = (r) => {
     S._simRun = null;
-    if (r) { S.sim = r; SimUI.res = r; if (then) then(r); }
+    if (r) { r.ms = Math.round(performance.now() - t0); S.sim = r; SimUI.res = r; if (then) then(r); }
     if (S.view === view) render();
   };
   // if the background run fails outright, play it on the page once rather than leave the odds empty
@@ -278,7 +278,7 @@ function runSeasonSim(n, then) {
   return S._simRun;
 }
 
-/* ================= value history (stock mode) ================= */
+/* ================= value history ================= */
 function recordSnapshot() {
   if (typeof HYP !== 'undefined' && HYP.on) return;   // never record a what-if as history
   // dynasty and redraft prices are different currencies; mixing them into one
@@ -302,17 +302,17 @@ function recordSnapshot() {
   S.snapshots = snaps;
 }
 /* Value history holds only what is actually known: the snapshots this browser has
-   recorded on its visits, today's price, and — in a dynasty league, where FantasyCalc
-   publishes a 30-day move — the price 30 days ago. Nothing is filled in between them;
+   recorded on its visits, the shared daily record (js/value-history.js), today's price,
+   and — in a dynasty league, where FantasyCalc publishes a 30-day move — the price 30 days ago. Nothing is filled in between them;
    a chart draws a straight line from one known point to the next. Each point says
-   where it came from (`kind`: 'observed', 'trend' or 'now'). */
+   where it came from (`kind`: 'observed', 'shared', 'trend' or 'now'). */
 function isoDay(t) { return new Date(t).toISOString().slice(0, 10); }
 function dayNum(d) { return Math.round(Date.parse(d + 'T00:00:00Z') / 864e5); }
 function valueSeries(obs, now, then30, days) {
   const today = isoDay(Date.now()), from = isoDay(Date.now() - days * 864e5);
   const byD = {};
   if (then30 !== null && days >= 30) { const d = isoDay(Date.now() - 30 * 864e5); byD[d] = { d, v: Math.max(0, Math.round(then30)), kind: 'trend', real: false }; }
-  obs.forEach(o => { if (o.d >= from && o.d < today) byD[o.d] = { d: o.d, v: o.v, kind: 'observed', real: true }; });
+  obs.forEach(o => { if (o.d >= from && o.d < today) byD[o.d] = { d: o.d, v: o.v, kind: o.kind || 'observed', real: true }; });
   byD[today] = { d: today, v: Math.round(now), kind: 'now', real: true };
   const out = Object.values(byD).sort((a, b) => a.d < b.d ? -1 : 1);
   // once this browser has its own history from before the 30-day mark, that is the better record
@@ -320,21 +320,26 @@ function valueSeries(obs, now, then30, days) {
 }
 function playerSeries(id, days) {
   const p = S.index[id]; if (!p) return [];
-  const obs = S.snapshots.filter(s => s.p[id] !== undefined).map(s => ({ d: s.d, v: s.p[id] }));
+  // the shared record goes last, so where both know a day it is the one drawn
+  const obs = S.snapshots.filter(s => s.p[id] !== undefined).map(s => ({ d: s.d, v: s.p[id] })).concat(sharedPlayer(id));
   // the published move is in dynasty prices, so it says nothing about a redraft price
   const then30 = isDynasty() && p.trend30 !== undefined ? p.dv - (p.trend30 || 0) : null;
   return valueSeries(obs, p.dv, then30, days || 90);
 }
 function teamSeries(rosterId, days) {
   const t = S.teamById[rosterId]; if (!t) return [];
-  const obs = S.snapshots.filter(s => s.tm && s.tm[rosterId] !== undefined).map(s => ({ d: s.d, v: s.tm[rosterId] }));
+  let obs = S.snapshots.filter(s => s.tm && s.tm[rosterId] !== undefined).map(s => ({ d: s.d, v: s.tm[rosterId] }));
+  // the two records answer different questions (the roster as it was then, or today's roster at that day's prices), so a
+  // chart uses one or the other: whichever goes back further
+  const shared = sharedTeam(t);
+  if (shared.length && (!obs.length || shared[0].d < obs[0].d)) obs = shared;
   // today's roster at its players' prices 30 days ago, with today's pick values
   const then30 = isDynasty() ? sum(t.players.map(p => (p.dv || 0) - (p.trend30 || 0))) + t.pickCapital : null;
   return valueSeries(obs, t.totalValue, then30, days || 90);
 }
-/** The longest window worth offering: the oldest snapshot this browser holds, or the 30-day trend. */
+/** The longest window worth offering: the oldest day on record, here or in the shared history, or the 30-day trend. */
 function historyDays() {
-  const first = S.snapshots.length ? S.snapshots[0].d : null;
+  const H = sharedHistory(), first = [S.snapshots.length ? S.snapshots[0].d : null, H ? H.dates[0] : null].filter(Boolean).sort()[0];
   return first ? Math.max(30, dayNum(isoDay(Date.now())) - dayNum(first)) : 30;
 }
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); }

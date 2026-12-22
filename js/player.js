@@ -204,7 +204,7 @@ function viewPlayer() {
     h('button.btn', { onclick: () => { S.view = PlayerUI.back || 'roster'; render(); } }, '← ' + backLabel),
     h('div.row', { style: { gap: '7px' } },
       owner ? h('button.btn.sm', { onclick: () => { RosterUI.team = owner.rosterId; S.view = 'roster'; render(); } }, 'View ' + owner.name) : null,
-      h('button.btn.sm', { onclick: () => { StockUI.kind = 'player'; StockUI.id = p.id; S.view = 'stock'; render(); } }, 'Open in Stock Mode'))));
+      h('button.btn.sm', { onclick: () => { StockUI.kind = 'player'; StockUI.id = p.id; S.view = 'stock'; render(); } }, 'Open in Value History'))));
 
   // ---- header ----
   const headshot = /^\d+$/.test(p.id) ? 'https://sleepercdn.com/content/nfl/players/thumb/' + p.id + '.jpg' : null;
@@ -330,6 +330,7 @@ function viewPlayer() {
     wt.body, wt.btn));
 
   // ---- value history ----
+  ensureSharedHistory();
   PlayerUI.range = valueRange(PlayerUI.range);
   const series = playerSeries(p.id, PlayerUI.range);
   if (series.length > 1) {

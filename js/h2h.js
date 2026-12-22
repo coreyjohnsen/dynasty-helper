@@ -502,7 +502,7 @@ function simDraftCard(res) {
       const holder = pickHolder(r.t.rosterId, season, rd);
       if (holder && holder.rosterId !== r.t.rosterId) away.push({ rd, holder });
     });
-    if (!away.length) return h('span.tiny.muted', 'all their own');
+    if (!away.length) return h('span.tiny.muted', isNarrow() ? '—' : 'all their own');
     return h('div.row', { style: { gap: '4px' } }, away.map(x =>
       bindTT(h('span.tag.traded', (ROUND_WORD[x.rd] || x.rd + 'th') + ' → ' + x.holder.short),
         `<div class="k">${season} ${ROUND_WORD[x.rd] || x.rd + 'th'} round</div>`
@@ -513,7 +513,7 @@ function simDraftCard(res) {
     (t.pickAssets || []).some(pk => pk.origRosterId !== t.rosterId && pk.season === season));
 
   const tbl = table([
-    { k: 'slot', h: 'Proj. slot', num: true, sort: r => r.s.draftSlot, f: r => h('b.mono', slotLabel(r.s.draftSlot)) },
+    { k: 'slot', h: isNarrow() ? 'Slot' : 'Proj. slot', num: true, sort: r => r.s.draftSlot, f: r => h('b.mono', slotLabel(r.s.draftSlot)) },
     { k: 'name', h: 'Original owner', sort: r => r.t.name, f: r => isNarrow() ? teamLine(r.t, 24) : teamCell(r.t) },
     {
       k: 'likely', prio: 2, h: 'Most likely', num: true, sortable: false,
@@ -532,7 +532,8 @@ function simDraftCard(res) {
       f: r => h('span.mono', pct(r.s.draftDist[1] + r.s.draftDist[2] + r.s.draftDist[3], 0))
     },
     { k: 'playoff', prio: 2, h: 'Playoffs', num: true, sort: r => r.s.playoff, f: r => h('span.mono.muted', pct(r.s.playoff, 0)) },
-    isDynasty() ? { k: 'held', h: season !== null ? season + ' picks' : 'Picks', sortable: false, f: heldCell } : null
+    // on a phone the tag alone would squash every other column, so it only shows where it says something
+    isDynasty() && (!isNarrow() || anyTraded) ? { k: 'held', h: season !== null ? season + ' picks' : 'Picks', sortable: false, f: heldCell } : null
   ], rows, { sortKey: 'slot', sortDir: 1 });
 
   return card('Next year\'s draft order' + (season !== null ? ', ' + season : ''),

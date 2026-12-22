@@ -193,12 +193,13 @@ function espnWhy(p, wk) {
   return 'ESPN did not return him at all this week (inactive, unprojected, or outside its most-owned list)';
 }
 async function psrcLoadEspn(wk) {
+  if (demoOn()) return psrcSet('espn', 'off', 'not used in the demo league');
   psrcSet('espn', 'loading', 'Asking ESPN...', 0, true);
   try {
     const season = S.season, ck = 'psrc:espn2:' + season + ':' + wk;
     let map = null;
     const rec = await idbGet(ck);
-    if (rec && rec.d && Date.now() - rec.t < 6 * 3600 * 1000) { map = new Map(rec.d); (PSRC.espnNoLine = PSRC.espnNoLine || {})[wk] = new Set(rec.nl || []); }
+    if (rec && rec.d && isFresh(rec.t, 6 * 3600 * 1000)) { map = new Map(rec.d); (PSRC.espnNoLine = PSRC.espnNoLine || {})[wk] = new Set(rec.nl || []); }
     if (!map) {
       const filter = JSON.stringify({ players: { filterSlotIds: { value: [0, 2, 4, 6, 16, 17, 23] }, limit: 1500, offset: 0, filterStatsForSourceIds: { value: [1] }, filterStatsForSplitTypeIds: { value: [1] }, sortPercOwned: { sortPriority: 1, sortAsc: false } } });
       let j = null, err = null;
@@ -579,7 +580,7 @@ function viewLineup() {
     const behind = starterHere && starterHere.player ? val(starterHere.player) - val(p) : null;
     return { p, o, behind };
   });
-  wrap.appendChild(card('Bench', bench.length + (isLive ? ' players not in the lineup' : ' players not in the optimal lineup'), table([
+  wrap.appendChild(foldOnPhone('lu-bench', card('Bench', bench.length + (isLive ? ' players not in the lineup' : ' players not in the optimal lineup'), table([
     { k: 'pos', h: 'Pos', f: r => posPill(r.p.pos), sort: r => r.p.pos },
     { k: 'name', h: 'Player', sort: r => r.p.name, f: r => h('div', h('div.row', { style: { gap: '7px' } }, isSimple() ? playerFace(r.p) : null, pname(r.p, { face: false }), injuryTag(r.p.injury, r.p)),
       isLive && isNarrow() ? h('div', { style: { marginTop: '2px' } }, liveBadge(r.p, wk)) : null) },
@@ -601,7 +602,7 @@ function viewLineup() {
     { k: 'range', prio: 2, h: 'Floor–ceiling', num: true, sort: r => r.o.ceil, f: r => r.o.bye || r.o.final ? h('span.muted', '—') : h('span.tiny.mono.muted', fmt(r.o.floor, 0) + '–' + fmt(r.o.ceil, 0)) },
     { k: 'behind', prio: 2, h: 'Behind starter', num: true, sort: r => r.behind === null ? 999 : r.behind, f: r => r.behind === null ? '—' : h('span.mono', { class: r.behind < 2.5 ? 'down' : 'muted' }, '−' + fmt(r.behind, 1)) },
     { k: 'cmp', h: '', sortable: false, f: r => h('button.btn.sm.cmpbtn', { title: 'Compare', 'aria-label': 'Compare ' + r.p.name, onclick: () => { toggleCompare(r.p.id); render(); } }, ico(LineupUI.compare.includes(r.p.id) ? 'check' : 'plus')) }
-  ].filter(Boolean), benchRows, { sortKey: 'proj', sortDir: -1 })));
+  ].filter(Boolean), benchRows, { sortKey: 'proj', sortDir: -1 }))));
   return wrap;
 }
 function toggleCompare(id) {
@@ -679,7 +680,7 @@ function compareGrid(players, wk) {
   return h('div', { style: { display: 'grid', gap: '14px' } },
     h('div.cgrid', outs.map(card1)),
     pairs.length ? h('div',
-      h('div.lbl', { style: { fontSize: '10px', marginBottom: '6px' } }, 'Who outscores whom'),
+      h('div.lbl', { style: { fontSize: '11px', marginBottom: '6px' } }, 'Who outscores whom'),
       h('div', { style: { display: 'grid', gap: '5px' } }, pairs),
       h('div.tiny.muted', { style: { marginTop: '7px' } },
         'From 12,000 paired draws of the same week. A tie counts as half to each side.')) : null);

@@ -33,6 +33,16 @@ function h(tag, props, ...kids) {
     e.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
   };
   kids.forEach(add);
+  // a click anywhere on a <label> presses the first button inside it, so a caption over a row of buttons or chips
+  // (or over nothing at all) is a labelled group instead: same class, same look, no stray clicks
+  if (name === 'label' && !e.querySelector('input,select,textarea')) {
+    const g = document.createElement('div');
+    for (const a of e.attributes) g.setAttribute(a.name, a.value);
+    const caption = e.firstChild && e.firstChild.nodeType === 3 ? e.firstChild.textContent.trim() : '';
+    while (e.firstChild) g.appendChild(e.firstChild);
+    if (caption && g.querySelector('button')) { g.setAttribute('role', 'group'); g.setAttribute('aria-label', caption); }
+    return g;
+  }
   return e;
 }
 /** Make text safe to drop into an HTML string. Names in a league (team, user, league) are typed by its members, so
@@ -74,7 +84,7 @@ function assignMedals(all) {
   for (const id in all) if (all[id]) all[id].medal = null;
   ranked.forEach((p, i) => { const m = MEDALS.find(x => i < x.upTo); p.medal = m ? m.k : null; });
 }
-/** The medal to draw for a player right now, or null (off, minimal view, pick, unranked). */
+/** The medal to draw for a player right now, or null (off, Detailed view, pick, unranked). */
 function medalOf(p) {
   if (!p || !p.medal || !isSimple() || medalMode() === 'off') return null;
   return p.medal;
@@ -210,25 +220,38 @@ function idb() {
   });
   return _db;
 }
+/** The demo league's schedule, scores and projections are made up, so they never touch the saved copies of the real ones. */
+const DEMO_SKIPS = /^(nflsched|nflscores|wproj|wstats|espn)/;
 async function idbGet(k) {
+  if (demoOn() && DEMO_SKIPS.test(k)) return null;
   const db = await idb(); if (!db) return null;
   return new Promise(res => { try { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } });
 }
 async function idbSet(k, v) {
+  if (demoOn() && DEMO_SKIPS.test(k)) return;
   const db = await idb(); if (!db) return;
   return new Promise(res => { try { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => res(); } catch (e) { res(); } });
 }
 
-/* ---------- fetch ---------- */
+/* ---------- fetch ----------
+   Saved answers are reused until they are `ms` old. "Refresh data" does not delete them: it moves this line, so everything
+   saved before it counts as old and is asked for again, and is still there to fall back on if the asking fails. */
+let _freshAfter = 0;
+function isFresh(t, ms) { return !!t && t > _freshAfter && Date.now() - t < ms; }
+/** When the league on screen was read: the oldest saved copy the service worker had to hand over, or null when all of it is live. */
+const NET = { savedAt: null };
 const SLEEPER = 'https://api.sleeper.app/v1';
 const FCALC = 'https://api.fantasycalc.com';
 async function getJSON(url, tries) {
   tries = tries || 2; let err;
+  if (demoOn()) { const d = await demoAnswer(url); if (d !== undefined) return d; }
   for (let i = 0; i < tries; i++) {
     try {
       const r = await fetch(url, { cache: 'no-store' });
       if (r.status === 404) return null;
       if (!r.ok) throw new Error('HTTP ' + r.status);
+      const saved = +r.headers.get('x-fl-saved') || 0;
+      if (saved) NET.savedAt = Math.min(NET.savedAt || saved, saved);
       return await r.json();
     } catch (e) { err = e; if (i < tries - 1) await new Promise(s => setTimeout(s, 350 * (i + 1))); }
   }

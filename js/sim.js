@@ -62,7 +62,7 @@ function simDesk(weeks, isReplay) {
     else { simRunAsync(); return; }
     render();
   };
-  const status = !isReplay && SimUI.res ? `${kfmt(SimUI.res.n)} runs in ${SimUI.res.ms} ms`
+  const status = !isReplay && SimUI.res ? `${kfmt(SimUI.res.n)} runs` + (SimUI.res.ms ? ` in ${SimUI.res.ms} ms` : '')
     : isReplay && SimUI.replay ? 'season #' + SimUI.replay.seed.toString(36) + (SimUI.replay.ms ? ' · ' + SimUI.replay.ms + ' ms' : '') : null;
   return h('div.card.simdesk', h('div.bd',
     h('div.smodes', { role: 'tablist' }, SIM_MODES.map(m =>
@@ -233,7 +233,7 @@ function simSeasonView(res) {
     biggest ? kpi('Biggest game left', biggest.a.team.short + ' v ' + biggest.b.team.short,
       pct(biggest.swing, 0) + (biggest.bracket ? ' title swing · week ' : ' playoff swing · week ') + biggest.week) : null,
     lucky && Math.abs(lucky.s.luck) > 0.05 ? kpi('Kindest schedule', lucky.t.name, sgn(lucky.s.luck, 2) + ' wins vs. all-play')
-      : kpi('Runs', kfmt(res.n), res.ms + ' ms')
+      : kpi('Runs', kfmt(res.n), res.ms ? res.ms + ' ms' : 'simulated seasons')
   ));
 
   // the table is what the run was for, so it comes first — the leverage card and
@@ -253,31 +253,31 @@ function simSeasonView(res) {
   wrap.appendChild(card('Simulated season outcomes', 'each row is ' + kfmt(res.n) + ' full seasons', outcomes));
 
   const lever = simLeverageCard(res);
-  if (lever) wrap.appendChild(lever);
+  if (lever) wrap.appendChild(foldOnPhone('sim-lever', lever));
 
   const teams = S.teams.slice().sort((a, b) => a.powerRank - b.powerRank);
   if (SimUI.team === null) SimUI.team = teams[0].rosterId;
   const sel = res.by[SimUI.team];
   const bins = sel.winDist.map((v, i) => ({ x: i, v, label: i + ' win' + (i === 1 ? '' : 's') })).filter((b, i) => i <= S.regEnd);
-  wrap.appendChild(card('Final win total', S.teamById[SimUI.team].name,
+  wrap.appendChild(foldOnPhone('sim-wins', card('Final win total', S.teamById[SimUI.team].name,
     h('div', { style: { display: 'grid', gap: '12px', gridTemplateColumns: 'minmax(0,1fr)' } },
       teamStrip(teams, SimUI.team, id => { SimUI.team = id; render(); }),
       h('div', histogram(bins, { h: 175, w: chartW(900, 360), stretch: true, aria: 'win distribution' }),
         h('div.tiny.muted', { style: { marginTop: '8px' } },
-          `Most likely: ${bins.reduce((a, b) => b.v > a.v ? b : a).x} wins · average ${fmt(sel.wins, 1)} · playoffs ${pct(sel.playoff, 0)} · title ${pct(sel.title, 1)}`)))));
+          `Most likely: ${bins.reduce((a, b) => b.v > a.v ? b : a).x} wins · average ${fmt(sel.wins, 1)} · playoffs ${pct(sel.playoff, 0)} · title ${pct(sel.title, 1)}`))))));
 
   const draft = simDraftCard(res);
-  if (draft) wrap.appendChild(draft);
+  if (draft) wrap.appendChild(foldOnPhone('sim-draft', draft));
 
   // the deep-dive half of the simulator; simple mode stops after the outcomes
   const traj = proOnly(simTrajectoryCard(res));
-  if (traj) wrap.appendChild(traj);
+  if (traj) wrap.appendChild(foldOnPhone('sim-traj', traj));
   const seed = proOnly(simSeedCard(res));
-  if (seed) wrap.appendChild(seed);
+  if (seed) wrap.appendChild(foldOnPhone('sim-seed', seed));
   const luck = proOnly(simLuckCard(res));
-  if (luck) wrap.appendChild(luck);
+  if (luck) wrap.appendChild(foldOnPhone('sim-luck', luck));
   const alive = proOnly(simAliveCard(res));
-  if (alive) wrap.appendChild(alive);
+  if (alive) wrap.appendChild(foldOnPhone('sim-alive', alive));
   return wrap;
 }
 

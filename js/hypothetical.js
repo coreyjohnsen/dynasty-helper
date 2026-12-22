@@ -20,8 +20,7 @@ var HYP = {
   tok: 0, nextId: 1,
   busy: { base: false, after: false },
   // the page
-  mode: 'trade', focus: null, flash: null,
-  tr: { a: null, b: null, aOut: [], bOut: [], tab: 'a', st: { q: '', pos: 'all', limit: 12 } },
+  mode: 'fa', focus: null, flash: null,
   fa: { team: null, add: null, drop: null, st: { q: '', pos: 'all', limit: 12 }, dst: { q: '', pos: 'all', limit: 12 } },
   sb: { team: null, st: { q: '', pos: 'all', limit: 12 } }
 };
@@ -132,7 +131,6 @@ function hypReset() {
 function hypClear() {
   HYP.log = []; HYP.moves = {}; HYP.picks = {}; HYP.on = false; HYP.base = null; HYP.after = null; HYP.tok++; HYP.flash = null;
   HYP.busy = { base: false, after: false };
-  HYP.tr.a = HYP.tr.b = null; HYP.tr.aOut = []; HYP.tr.bOut = [];
   HYP.fa.team = null; HYP.fa.add = null; HYP.fa.drop = null; HYP.sb.team = null; HYP.focus = null;
   if (typeof document !== 'undefined') document.documentElement.removeAttribute('data-hyp');
 }
@@ -144,7 +142,7 @@ function hypExit() {
 
 const HYP_UNAFFECTED = {
   week: 'This Week is scored from games that are already happening. A hypothetical roster does not change points that have been banked, so the live totals and matchups here stay real.',
-  standings: 'Active Rankings is pure results: wins, losses and points scored. A hypothetical roster cannot change games that have already been played.',
+  standings: 'Standings is pure results: wins, losses and points scored. A hypothetical roster cannot change games that have already been played.',
   draft: 'The draft board is a historical record of picks that were made, so a hypothetical roster does not change it.',
   history: 'League history is the record of past seasons, so a hypothetical roster does not change it.',
   myleagues: 'My Leagues reads your real rosters in every league, so a hypothetical roster here does not change it.'
@@ -168,7 +166,6 @@ function hypBanner(view) {
 
 /* ================= the page ================= */
 const HYP_MODES = [
-  { k: 'trade', ic: 'trade', t: 'Hypothetical trade', d: 'Set up a deal between any two teams and process it.' },
   { k: 'fa', ic: 'plus', t: 'Waiver / free agent', d: 'Sign someone from the wire and choose who goes.' },
   { k: 'sandbox', ic: 'sliders', t: 'Sandbox', d: 'Any roster move, on any team, one at a time.' }
 ];
@@ -181,20 +178,20 @@ function viewHypo() {
   else wrap.appendChild(h('div.hypintro',
     h('div.pic', ico('flask')),
     h('div', h('b', 'Try a move before you make it'),
-      h('div.tiny.sec', 'Process a trade, a pickup or any roster move below and every page recomputes as if it had happened: lineups, power rankings, odds, the simulator. Nothing is sent to Sleeper, and one button puts everything back.'))));
+      h('div.tiny.sec', 'Process a pickup or any roster move below, or a trade from the calculator, and every page recomputes as if it had happened: lineups, power rankings, odds, the simulator. Nothing is sent to Sleeper, and one button puts everything back.'))));
 
   wrap.appendChild(h('div.smodes', { role: 'tablist' }, HYP_MODES.map(m =>
     h('button.smode' + (HYP.mode === m.k ? '.on' : ''), { role: 'tab', 'aria-selected': HYP.mode === m.k ? 'true' : 'false', title: m.d, onclick: () => { HYP.mode = m.k; render(); } },
-      h('span.smode-ic', ico(m.ic)), h('span.smode-t', m.t)))));
+      h('span.smode-ic', ico(m.ic)), h('span.smode-t', m.t))),
+    h('button.smode', { title: 'Build the deal in the Trade Calculator, then press Try it across the site', onclick: () => go('trade') },
+      h('span.smode-ic', ico('trade')), h('span.smode-t', 'A trade →'))));
   wrap.appendChild(h('div.tiny.muted', { style: { marginTop: '-6px' } }, (HYP_MODES.find(m => m.k === HYP.mode) || HYP_MODES[0]).d));
 
-  wrap.appendChild(HYP.mode === 'fa' ? hypFaPanel() : HYP.mode === 'sandbox' ? hypSandboxPanel() : hypTradePanel());
+  wrap.appendChild(HYP.mode === 'sandbox' ? hypSandboxPanel() : hypFaPanel());
   return wrap;
 }
 function hypSetTeamDefaults() {
   const ok = (id) => id !== null && !!S.teamById[id];
-  if (!ok(HYP.tr.a)) HYP.tr.a = hypTeamId();
-  if (!ok(HYP.tr.b) || HYP.tr.b === HYP.tr.a) HYP.tr.b = (S.teams.find(t => t.rosterId !== HYP.tr.a) || S.teams[0]).rosterId;
   if (!ok(HYP.fa.team)) HYP.fa.team = hypTeamId();
   if (!ok(HYP.sb.team)) HYP.sb.team = hypTeamId();
 }
@@ -252,7 +249,7 @@ function hypImpact() {
       .map(t => ({ t, d: (HYP.after[t.rosterId].playoff - HYP.base[t.rosterId].playoff) * 100, dt: (HYP.after[t.rosterId].title - HYP.base[t.rosterId].title) * 100 }))
       .filter(r => Math.abs(r.d) >= 0.5).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 4);
     if (rows.length) ripple = h('div.hypripple',
-      h('div.lbl', { style: { fontSize: '10px' } }, 'Ripple through the league · playoff odds'),
+      h('div.lbl', { style: { fontSize: '11px' } }, 'Ripple through the league · playoff odds'),
       h('div.hyprip', rows.map(r => h('span.hyprip-i', h('b.tiny', r.t.name), deltaTag(r.d, 1, ' pp')))));
   }
   return card('What your changes do', HYP.log.length + (HYP.log.length === 1 ? ' change' : ' changes') + ' in effect · ' + (aff.length > 1 ? 'pick a team to see its numbers' : T.name),
@@ -278,87 +275,14 @@ function hypChangesCard() {
       }))))));
 }
 
-/* ---------- 1. a hypothetical trade ---------- */
-function hypActiveCount(T, adding, removing) {
-  const rm = new Set(removing.map(a => a.id));
-  const keep = T.players.filter(p => !rm.has(p.id) && !T.taxi.has(p.id) && !T.ir.has(p.id)).length;
-  return keep + adding.filter(a => a.kind === 'player').length;
-}
-function hypTradePanel() {
-  hypSetTeamDefaults();
-  const R = HYP.tr, A = S.teamById[R.a], B = S.teamById[R.b];
-  // trays hold assets from the roster as it is now; anything that has since moved is dropped
-  const still = (T, arr) => { const have = new Set(assetsOf(T).map(a => a.id)); return arr.filter(a => have.has(a.id)); };
-  R.aOut = still(A, R.aOut); R.bOut = still(B, R.bOut);
-  const T_OF = { a: A, b: B }, outOf = (w) => w === 'a' ? R.aOut : R.bOut;
-  const setOut = (w, arr) => { R[w + 'Out'] = arr; render(); };
-  const sumA = sum(R.aOut.map(a => a.dv)), sumB = sum(R.bOut.map(a => a.dv));
-  const f = fairness(sumA, sumB), verdict = tradeVerdict(f);
-  const canRun = R.aOut.length > 0 && R.bOut.length > 0;
-  const nameOf = (T) => T.rosterId === S.myRosterId ? 'You' : T.name;
-
-  const out = h('div.grid.hyptrade');
-  out.appendChild(matchupBar({
-    key: 'hyp', aId: A.rosterId, bId: B.rosterId,
-    onPick: (w, id) => { R[w] = id; R[w + 'Out'] = []; R.st.q = ''; render(); },
-    onSwap: () => { const t = R.a; R.a = R.b; R.b = t; const o = R.aOut; R.aOut = R.bOut; R.bOut = o; R.tab = R.tab === 'a' ? 'b' : 'a'; render(); }
-  }));
-  const tray = (w) => {
-    const T = T_OF[w], items = outOf(w);
-    return deskTray({
-      which: w, title: nameOf(T) === 'You' ? 'You send' : T.name + ' sends', total: kfmt(Math.round(w === 'a' ? sumA : sumB)),
-      cards: isSimple(),
-      items: items.map(a => dealItem(a, { onRemove: () => setOut(w, items.filter(x => x.id !== a.id)) })),
-      count: items.length + (items.length === 1 ? ' asset' : ' assets'), onClear: () => setOut(w, []),
-      emptyTitle: 'Add what ' + (nameOf(T) === 'You' ? 'you send' : T.short + ' sends'), emptySub: 'Pick players and draft picks from the roster below',
-      onEmpty: () => { R.tab = w; render(); setTimeout(() => { const el = $('#hbrowse'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); }
-    });
-  };
-  const process = () => {
-    if (!canRun) return;
-    const steps = [];
-    R.aOut.forEach(a => steps.push({ id: a.kind === 'pick' ? pickKeyOf(a) : a.id, isPick: a.kind === 'pick', name: a.name, pos: a.pos, from: A.rosterId, to: B.rosterId }));
-    R.bOut.forEach(a => steps.push({ id: a.kind === 'pick' ? pickKeyOf(a) : a.id, isPick: a.kind === 'pick', name: a.name, pos: a.pos, from: B.rosterId, to: A.rosterId }));
-    const list = (arr) => arr.map(a => a.name).join(', ');
-    hypCommit('trade', A.short + ' ⇄ ' + B.short, A.name + ' sends ' + list(R.aOut) + ' · ' + B.name + ' sends ' + list(R.bOut), steps);
-    R.aOut = []; R.bOut = []; R.st.q = '';
-    render(); window.scrollTo(0, 0);
-  };
-  const processBtn = () => h('button.btn.pri.trun', { disabled: !canRun, onclick: process }, canRun ? 'Process trade' : 'Add something to both sides');
-  const gap = Math.abs(sumA - sumB), overpay = sumA > sumB ? A : B;
-  const balanceBody = () => !canRun && !R.aOut.length && !R.bOut.length
-    ? [h('div.bal-empty', ico('trade'), h('div', h('b', 'Nothing in the deal yet'), h('div.tiny.muted', 'Add assets to both sides, then process it.')))]
-    : [h('div.bal-pct', h('span.hero.mono', pct(f, 0)), h('span.bal-v', h('i', { style: { background: verdict[1] } }), verdict[0])),
-      h('div.balbar', { 'aria-hidden': 'true' }, h('i.a', { style: { flex: String(Math.max(sumA, 1)) } }), h('i.b', { style: { flex: String(Math.max(sumB, 1)) } })),
-      h('div.tiny.sec.bal-line', f >= 0.995 ? 'Dead even' : `${nameOf(overpay)} ${nameOf(overpay) === 'You' ? 'are' : 'is'} sending ${kfmt(Math.round(gap))} more in trade value`)];
-  out.appendChild(h('div.deal', tray('a'),
-    h('div.dealmid', balanceBody(), processBtn(),
-      h('div.tiny.muted.trun-note', 'Rebuilds the league with this deal in it.')),
-    tray('b')));
-  // roster spots: informational, since a real league would make someone cut down
-  const spots = S.cfg.activeSpots || 0;
-  if (canRun && spots) {
-    const warn = [[A, R.aOut, R.bOut], [B, R.bOut, R.aOut]].map(([T, o, i]) => ({ T, n: hypActiveCount(T, i, o) })).filter(x => x.n > spots);
-    if (warn.length) out.appendChild(h('div.tiny', { style: { color: 'var(--bad-text)', fontWeight: 560 } },
-      warn.map(x => `${x.T.name} would carry ${x.n} active players for ${spots} spots. They would need to cut ${x.n - spots}. `).join('')));
-  }
-  if (R.aOut.length || R.bOut.length) out.appendChild(lineupsCard(A, B, tradeLineups(A, B, R.aOut, R.bOut), R.aOut, R.bOut));
-  const bw = R.tab === 'b' ? 'b' : 'a', BT = T_OF[bw];
-  out.appendChild(assetBrowser({
-    id: 'hbrowse', color: bw, st: R.st, cols: 4,
-    meta: a => a.kind === 'player' && a.ref ? [a.ref.team || 'FA', a.ref.age ? fmt(a.ref.age, 0) + 'y' : null, a.ref.ppg ? fmt(a.ref.ppg, 1) + ' ppg' : null].filter(Boolean).join(' · ') : assetMeta(a),
-    title: 'Add to the deal', note: 'tap an asset to add it to what ' + (nameOf(BT) === 'You' ? 'you send' : BT.short + ' sends') + ' · tap again to take it out',
-    tabs: ['a', 'b'].map(w => ({ k: w, color: w, label: nameOf(T_OF[w]) === 'You' ? 'Your roster' : T_OF[w].name, n: outOf(w).length })), tab: bw,
-    onTab: k => { R.tab = k; R.st.pos = 'all'; R.st.limit = 12; render(); },
-    assets: assetsOf(BT).sort((x, y) => y.dv - x.dv), chosen: new Set(outOf(bw).map(a => a.id)),
-    placeholder: 'Search ' + BT.short + ' assets...',
-    onToggle: (a, inDeal) => setOut(bw, inDeal ? outOf(bw).filter(x => x.id !== a.id) : outOf(bw).concat([a])),
-    onChange: () => render()
-  }));
-  // on a phone the middle column is hidden, so the balance and the button ride above the tab bar, as in the calculator
-  if (R.aOut.length || R.bOut.length) out.appendChild(dealBar(
-    h('b.mono', pct(f, 0)), h('span.bal-v', h('i', { style: { background: verdict[1] } }), verdict[0]), processBtn()));
-  return out;
+/* ---------- 1. a hypothetical trade ----------
+   The deal is built and weighed in the calculator; this puts it into effect across the site. */
+function hypProcessTrade(A, B, aOut, bOut) {
+  if (!aOut.length || !bOut.length) return;
+  const step = (a, from, to) => ({ id: a.kind === 'pick' ? pickKeyOf(a) : a.id, isPick: a.kind === 'pick', name: a.name, pos: a.pos, from: from.rosterId, to: to.rosterId });
+  const list = (arr) => arr.map(a => a.name).join(', ');
+  hypCommit('trade', A.short + ' ⇄ ' + B.short, A.name + ' sends ' + list(aOut) + ' · ' + B.name + ' sends ' + list(bOut),
+    aOut.map(a => step(a, A, B)).concat(bOut.map(a => step(a, B, A))));
 }
 
 /* ---------- 2. waiver wire / free agency ---------- */
@@ -398,7 +322,7 @@ function hypFaPanel() {
     render(); window.scrollTo(0, 0);
   };
   const side = (label, a, col, empty) => h('div.hypsel.' + col,
-    h('div.lbl', { style: { fontSize: '10px' } }, label),
+    h('div.lbl', { style: { fontSize: '11px' } }, label),
     a ? h('div.row', { style: { gap: '7px', flexWrap: 'nowrap' } }, posPill(a.pos), h('b', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, a.name),
       h('button.dealx', { title: 'Clear', 'aria-label': 'Clear', onclick: () => { if (col === 'a') F.add = null; else F.drop = null; render(); } }, ico('close')))
       : h('span.tiny.muted', empty));

@@ -39,7 +39,7 @@ function viewTrades() {
         tr.winner === s ? h('span.tag', { style: { borderColor: 'var(--good)', color: 'var(--good-text)' } }, 'won') : null,
         h('span', { style: { marginLeft: 'auto' } }, gradeChip(s.grade))),
       h('div.tmini-lbl', 'Received · ' + kfmt(Math.round(s.gotValue))),
-      // the Default view shows each asset as a card; the Minimal view keeps the compact rows and chips
+      // the Default view shows each asset as a card; the Detailed view keeps the compact rows and chips
       h('div.tmini-items' + (isSimple() ? '.cards' : ''), s.got.length ? s.got.map(a => dealItem(asAsset(a), { compact: true, back: 'trades', value: a.value ? kfmt(Math.round(a.value)) : '—' })) : h('span.tiny.muted', 'nothing')),
       h('div.tmini-lbl', { style: { marginTop: '10px' } }, 'Gave up · ' + kfmt(Math.round(s.sentValue))),
       isSimple()
@@ -64,8 +64,8 @@ function viewTrades() {
         tr.hyp ? h('button.btn.sm', { onclick: () => { hypUndo(tr.hypId); render(); } }, 'Undo') : null)),
     h('div.thist', tr.sides.map((s, ix) => sideTray(tr, s, ix))));
 
-  // what you have tried on the Hypothetical page, kept apart from the record and out of every figure below
-  if (hyp.length) wrap.appendChild(card('Hypothetical trades', hyp.length + ' processed on the Hypothetical page, newest first · not real, and not counted in any figure on this page',
+  // what you have tried as hypotheticals, kept apart from the record and out of every figure below
+  if (hyp.length) wrap.appendChild(card('Hypothetical trades', hyp.length + ' tried across the site, newest first · not real, and not counted in any figure on this page',
     h('div', { style: { display: 'grid', gap: '10px' } }, hyp.map(tradeCard)),
     h('button.btn.sm', { onclick: () => { S.view = 'hypo'; render(); window.scrollTo(0, 0); } }, 'Manage')));
   if (!trades.length) return wrap.appendChild(empty()), wrap;

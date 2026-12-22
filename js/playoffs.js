@@ -533,7 +533,7 @@ function homeStandingKpi(me, simBy) {
   }
   return simBy ? kpi('Playoff odds', pct(simBy.playoff, 0), pct(simBy.title, 1) + ' title') : kpi('Playoff odds', '—', S._simRun ? 'simulating…' : 'run the simulator');
 }
-/** Regular-season place by record, then points (the Active Rankings order). */
+/** Regular-season place by record, then points (the Standings order). */
 function rankOfRoster(rid) {
   const order = S.teams.slice().sort((a, b) => (b.wins - a.wins) || (b.fpts - a.fpts));
   return order.findIndex(t => t.rosterId === rid) + 1;

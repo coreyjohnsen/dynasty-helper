@@ -31,13 +31,13 @@
   .board{min-width:660px}
   .scroll-x{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 
-  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;
+  .tabbar{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;
     padding:6px 6px calc(6px + env(safe-area-inset-bottom));
     background:color-mix(in srgb, var(--surface-1) 96%, transparent);
     -webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px);
     border-top:1px solid var(--border);box-shadow:0 -10px 30px -18px rgba(18,22,48,.28)}
   .tab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px 4px;border:0;background:transparent;cursor:pointer;
-    border-radius:12px;color:var(--text-muted);font-size:10.5px;font-weight:620;letter-spacing:.01em;min-width:0}
+    border-radius:12px;color:var(--text-muted);font-size:11px;font-weight:620;letter-spacing:.01em;min-width:0}
   .tab svg{width:22px;height:22px;transition:transform .2s var(--ease)}
   .tab.on{color:var(--brand)}
   .tab.on svg{transform:translateY(-1px) scale(1.06)}
@@ -49,7 +49,7 @@
     box-shadow:var(--shadow-lg);animation:slideup .3s var(--ease) both}
   .sheet .grab{width:38px;height:4px;border-radius:4px;background:var(--axis);margin:0 auto 14px}
   .sheet h4{font-size:17px;margin:0 4px 4px}
-  .sheet .sg{font-size:10px;font-weight:720;letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted);margin:16px 4px 8px}
+  .sheet .sg{font-size:11px;font-weight:720;letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted);margin:16px 4px 8px}
   .sheet .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .sitem{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);
     cursor:pointer;text-align:left;font-size:13.5px;font-weight:600;min-width:0}

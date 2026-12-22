@@ -4,7 +4,7 @@
    and a way into every other page. It is the first thing a visit meets, so it
    answers "what is this and where do I go" before it answers anything else. */
 
-/** One line each, so a tile says what the page is for rather than repeating its name. */
+/** One line each, so the menu can say what a page is for rather than repeating its name. */
 /** Two of these read differently once there is no next season to rank. */
 function blurbFor(k) {
   if (!isDynasty()) {
@@ -35,8 +35,6 @@ const VIEW_BLURB = {
   history: 'Every champion, all-time records and who has beaten whom',
   myleagues: 'All your leagues this season, and players you hold in more than one'
 };
-/* The tiles, in the order someone would actually want them. */
-const HOME_TILES = ['week', 'lineup', 'roster', 'players', 'trade', 'finder', 'h2h', 'power', 'standings', 'sim', 'scout', 'trades', 'draft', 'history', 'stock', 'hypo', 'myleagues'];
 
 function goView(k) { S.view = k; render(); window.scrollTo(0, 0); }
 
@@ -80,23 +78,10 @@ function viewHome() {
         champ ? h('span.tag', { style: { borderColor: 'var(--warning)' } }, '🏆 ' + champ.name) : null,
         S.league.status ? h('span.tag', String(S.league.status).replace(/_/g, ' ')) : null))));
 
-  /* ---- where you stand ---- */
-  if (me) {
-    const rec = `${me.wins}-${me.losses}${me.ties ? '-' + me.ties : ''}`;
-    const simBy = S.sim && S.sim.by ? S.sim.by[me.rosterId] : null;
-    wrap.appendChild(h('div.grid.homekpis', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
-      kpi('Your record', rec, S.gamesPlayed ? fmt(me.avgPts, 1) + ' per week' : 'no games yet'),
-      kpi('Power rank', '#' + me.powerRank, 'of ' + S.teams.length),
-      dynOnly(kpi('Future rank', '#' + me.futureRank, 'two to three years out')),
-      kpi(capitalLabel(), kfmt(Math.round(me.totalValue)), ord(me.valueRank) + ' in the league'),
-      homeStandingKpi(me, simBy),
-      homeDraftKpi(me)));
-  }
-
-  /* ---- the week, if there is one being played ---- */
+  /* ---- the week: in season it is what people came for, so it goes first ---- */
   let weekCard = null;
-  // between playoff rounds the next game is the one worth seeing, as long as you are still in it
-  const cardWeek = S.liveWeek || (S.phase === 'playoffs' ? nextWeek() : null);
+  // between weeks the next game is the one worth seeing, as long as there is one
+  const cardWeek = S.liveWeek || (['regular', 'playoffs'].includes(S.phase) ? nextWeek() : null);
   if (cardWeek && me) {
     const g = liveMatchups(cardWeek).find(x => x.A.rosterId === me.rosterId || x.B.rosterId === me.rosterId);
     if (g) {
@@ -126,12 +111,30 @@ function viewHome() {
     }
   }
 
-  /* ---- the top of the table, then every team on the value plot, then your headliners, then the week ---- */
+  if (weekCard) wrap.appendChild(weekCard);
+  const todo = todoCard(me);
+  if (todo) wrap.appendChild(todo);
+  const since = sinceCard(me);
+  if (since) wrap.appendChild(since);
+
+  /* ---- where you stand ---- */
+  if (me) {
+    const rec = `${me.wins}-${me.losses}${me.ties ? '-' + me.ties : ''}`;
+    const simBy = S.sim && S.sim.by ? S.sim.by[me.rosterId] : null;
+    wrap.appendChild(h('div.grid.homekpis', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
+      kpi('Your record', rec, S.gamesPlayed ? fmt(me.avgPts, 1) + ' per week' : 'no games yet'),
+      kpi('Power rank', '#' + me.powerRank, 'of ' + S.teams.length),
+      dynOnly(kpi('Future rank', '#' + me.futureRank, 'two to three years out')),
+      kpi(capitalLabel(), kfmt(Math.round(me.totalValue)), ord(me.valueRank) + ' in the league'),
+      homeStandingKpi(me, simBy),
+      homeDraftKpi(me)));
+  }
+
+  /* ---- the top of the table, then every team on the value plot, then your headliners ---- */
   // the bracket and the season's recap come ahead of everything else once there is one to look at
   const recap = S.phase === 'offseason' ? seasonRecapCard(me) : null;
   if (recap) wrap.appendChild(recap);
   if (S.phase === 'playoffs') {
-    if (weekCard) { wrap.appendChild(weekCard); weekCard = null; }
     const br = bracketCard({ title: 'Playoff bracket' });
     if (br) wrap.appendChild(br);
   }
@@ -141,27 +144,13 @@ function viewHome() {
   if (plot) wrap.appendChild(plot);
   const faces = myHeadliners(me);
   if (faces) wrap.appendChild(faces);
-  if (weekCard) wrap.appendChild(weekCard);
-
-  /* ---- everywhere else ---- */
-  // on a phone the tab bar and More already reach every page, so only a few the tab bar does not hold are tiles here
-  const tiles = isNarrow() ? HOME_TILES.filter(k => !TAB_VIEWS.includes(k)).slice(0, 4) : HOME_TILES;
-  wrap.appendChild(card(isNarrow() ? 'Jump to' : 'Everything else', null,
-    h('div.tilegrid', tiles.map(k => {
-      const v = VIEWS.find(x => x.k === k); if (!v) return null;
-      return h('button.tile', { onclick: () => goView(k) },
-        ico(v.ic),
-        h('span', { style: { minWidth: 0 } },
-          h('b', v.label),
-          h('span.tiny.muted', { style: { display: 'block', lineHeight: '1.35', marginTop: '2px' } }, blurbFor(k))));
-    }).concat(isNarrow() ? [h('button.btn', { style: { justifySelf: 'start' }, onclick: () => { moreOpen = true; render(); } }, ico('more'), 'All ' + VIEWS.length + ' pages')] : []))));
 
   /* ---- where the numbers come from ---- */
   wrap.appendChild(card('Where this comes from', null,
     h('div.tiny.sec', { style: { lineHeight: '1.55' } },
-      'Rosters, matchups, drafts and trades are read live from ', h('b', 'Sleeper'),
-      '; weekly projections are Sleeper\'s own lines re-scored through this league\'s settings; ',
-      isDynasty() ? 'player and pick values are ' : 'player values are ',
+      demoOn() ? 'This is the demo league: the managers, results and projections are invented. '
+        : ['Rosters, matchups, drafts and trades are read live from ', h('b', 'Sleeper'), '; weekly projections are Sleeper\'s own lines re-scored through this league\'s settings; '],
+      demoOn() ? 'Player and pick values are today\'s real ' : isDynasty() ? 'player and pick values are ' : 'player values are ',
       h('b', valueSourceName()), ' ', valueWord(), ' prices for a ', cfg.superflex ? 'superflex' : '1QB', ' ', String(cfg.numTeams),
       '-team ', cfg.ppr === 1 ? 'PPR' : cfg.ppr === 0.5 ? 'half-PPR' : 'standard', ' league.')));
   return wrap;
@@ -185,7 +174,7 @@ function recentForm(t, n) {
   return out.slice(-(n || 5));
 }
 
-/** The top of the table, on blocks. Ordered exactly the way Active Rankings
+/** The top of the table, on blocks. Ordered exactly the way Standings
  *  orders it — wins, then points — because that is the table people argue about.
  *  Before a ball is kicked there is nothing to stand on, so it falls back to the
  *  projection and says so rather than inventing a leader. */
@@ -316,7 +305,7 @@ function valueQuadrants() {
   // quadrant names ride the corners, away from the cross where the dots bunch
   const reserved = [];
   const corner = (q, x, y, anchor) => {
-    const d = VALUE_QUADS[q], nm = svg('text', { x, y, 'text-anchor': anchor, 'font-size': isNarrow() ? 11.5 : 10.5, 'font-weight': 700, 'letter-spacing': '.05em', fill: 'var(--text-secondary)' });
+    const d = VALUE_QUADS[q], nm = svg('text', { x, y, 'text-anchor': anchor, 'font-size': isNarrow() ? 11.5 : 11, 'font-weight': 700, 'letter-spacing': '.05em', fill: 'var(--text-secondary)' });
     nm.textContent = d.name.toUpperCase(); g.appendChild(nm);
     const sb = svg('text', { class: 'ax', x, y: y + 14, 'text-anchor': anchor }); sb.textContent = d.sub; g.appendChild(sb);
     const w = Math.max(d.name.length * (isNarrow() ? 8.2 : 7.6), d.sub.length * (isNarrow() ? 5.8 : 5.4)) + 6;
@@ -355,7 +344,7 @@ function valueQuadrants() {
     const cp = svg('clipPath', { id }); cp.appendChild(svg('circle', { cx, cy, r })); defs.appendChild(cp);
     g.appendChild(svg('circle', { cx, cy, r: r + 2, fill: 'var(--surface-1)' }));
     g.appendChild(svg('circle', { cx, cy, r, fill: 'var(--s1)' }));
-    const ini = svg('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': r * 0.95, 'font-weight': 700, fill: '#fff' });
+    const ini = svg('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': Math.max(11, r * 0.95), 'font-weight': 700, fill: '#fff' });
     ini.textContent = String(p.t.short || p.t.name || '?').charAt(0).toUpperCase(); g.appendChild(ini);
     if (p.t.avatar) {
       const im = svg('image', { href: p.t.avatar, x: cx - r, y: cy - r, width: r * 2, height: r * 2, 'clip-path': `url(#${id})`, preserveAspectRatio: 'xMidYMid slice' });
@@ -395,7 +384,7 @@ function leagueStrip() {
   const over = S.phase === 'offseason';
   const sim = S.sim && S.sim.by && !over ? S.sim : null;
   const live = S.gamesPlayed > 0;
-  // the Active Rankings order: wins first, then points. Before week 1 there is
+  // the Standings order: wins first, then points. Before week 1 there is
   // nothing to rank on results, so it falls back to the projection. A finished season is ordered by how it ended.
   const finished = over && S.po && S.po.real ? finalPlaces().map(r => r.t) : null;
   const rows = (finished || S.teams.slice()

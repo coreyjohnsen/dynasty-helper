@@ -69,13 +69,13 @@ function viewRoster() {
   // positional profile
   const posRows = POS4.map(pos => ({ pos, val: t.posValue[pos], rank: t.posValue[pos + 'Rank'], now: t.posNow[pos], nowRank: t.posNow[pos + 'Rank'] }));
   wrap.appendChild(h('div.grid.split', {},
-    card('Positional value', 'rank in league', barList(posRows.map(r => ({
+    foldOnPhone('ros-pos', card('Positional value', 'rank in league', barList(posRows.map(r => ({
       label: r.pos + '  ·  ' + ord(r.rank),
       v: r.val, vl: kfmt(Math.round(r.val)),
       color: r.rank <= 3 ? 'var(--s1)' : r.rank >= teams.length - 2 ? 'var(--s8)' : 'var(--seq-300)',
       tip: `<div class="k">${r.pos}</div>${isDynasty() ? 'Dynasty' : 'Redraft'} value <b>${kfmt(Math.round(r.val))}</b>, ${ord(r.rank)} of ${teams.length}<br>Starting output <b>${fmt(r.now, 1)}</b> pts/wk, ${ord(r.nowRank)}`
-    })), { labelW: '86px', max: Math.max(...posRows.map(r => r.val)) })),
-    card('Projected starting lineup', fmt(t.now, 1) + ' pts/week', lineupTable(t))
+    })), { labelW: '86px', max: Math.max(...posRows.map(r => r.val)) }))),
+    foldOnPhone('ros-line', card('Projected starting lineup', fmt(t.now, 1) + ' pts/week', lineupTable(t)))
   ));
 
   // what the sandbox has changed on this roster, spelled out
@@ -83,7 +83,7 @@ function viewRoster() {
   if (changes) wrap.appendChild(changes);
 
   const injRep = injuryReportCard(t);
-  if (injRep) wrap.appendChild(injRep);
+  if (injRep) wrap.appendChild(foldOnPhone('ros-inj', injRep));
 
   // full roster
   wrap.appendChild(card('Full roster', `${t.players.length} players` + (isDynasty() ? ` · ${t.pickAssets.length} picks` : ''), rosterTable(t),

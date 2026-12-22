@@ -70,7 +70,7 @@ function projectValue(p, years) {
   return out;
 }
 
-/* ---------- the page: Stock Mode → Age curves ---------- */
+/* ---------- the page: Value History → Age curves ---------- */
 function viewOutlook() {
   const wrap = h('div.grid');
   const O = OutlookUI, byAge = O.by === 'age';

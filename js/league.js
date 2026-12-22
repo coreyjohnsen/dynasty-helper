@@ -36,7 +36,9 @@ function resetLeagueState(leagueId) {
 
 async function loadLeague(leagueId, onStep) {
   const step = onStep || (() => { });
+  DEMO.on = String(leagueId) === DEMO_ID;
   resetLeagueState(leagueId);
+  NET.savedAt = null;
   step('Reading league settings...', 0.05);
   // the league and the NFL state do not depend on each other
   const [league, state] = await Promise.all([sl('/league/' + leagueId), sl('/state/nfl')]);
@@ -53,6 +55,7 @@ async function loadLeague(leagueId, onStep) {
 
   // everything below needs only the league id, the season or the format: start it all now
   step('Loading rosters, players & values...', 0.18);
+  let waitingOnProj = false;           // progress is reported only once projections are what the page is waiting for
   const pRosters = Promise.all([sl(`/league/${leagueId}/users`), sl(`/league/${leagueId}/rosters`), sl(`/league/${leagueId}/drafts`), sl(`/league/${leagueId}/traded_picks`)]);
   const pPlayers = loadSleeperPlayers();
   const pEspn = loadEspnInjuries().catch(e => ({ d: null, at: null, state: 'down', error: String(e && e.message || e) }));
@@ -74,7 +77,7 @@ async function loadLeague(leagueId, onStep) {
   // draft detail needs the draft list, and projections need only the roster ids
   const pDrafts = Promise.all(S.drafts.map(d => Promise.all([sl('/draft/' + d.draft_id), sl(`/draft/${d.draft_id}/picks`)]).then(r => [d, r], () => [d, null])));
   const rosterIds = Array.from(new Set([].concat.apply([], S.rosters.map(r => (r.players || []).map(String)))));
-  const pProj = loadWeeklyProjections(rosterIds, S.season, (d, n) => step(`Loading weekly projections... ${d}/${n}`, 0.88 + 0.1 * (d / n))).catch(() => ({}));
+  const pProj = loadWeeklyProjections(rosterIds, S.season, (d, n) => { if (waitingOnProj) step(`Loading weekly projections... ${d}/${n}`, 0.88 + 0.1 * (d / n)); }).catch(() => ({}));
 
   step('Loading player database...', 0.3);
   S.players = await pPlayers;
@@ -134,13 +137,16 @@ async function loadLeague(leagueId, onStep) {
 
   buildTeams();
   step('Loading weekly projections...', 0.88);
+  waitingOnProj = true;
   S.wproj = await pProj;
+  addProjectedFreeAgents();
   applyProjections();
   S.espnInj = await pEspn;
   applyAvailability();
 
   step('Building models...', 0.99);
   computeStrength();
+  S.loadedAt = NET.savedAt || Date.now();
   recordSnapshot();
   step('Ready', 1);
 }
@@ -275,21 +281,51 @@ function rookieSeasonForNow() {
   return y;
 }
 
-/* ================= lineup optimizer ================= */
-function optimalLineup(players, key) {
+/* ================= lineup optimizer =================
+   Filling the narrowest slot first with the best man left is right whenever every flex sits inside a wider one. A league
+   with both W/R and W/T slots breaks that: whichever is filled first can take the receiver the other needed. So players
+   are seated best first, and one who finds his slots taken may move the men in them along, as long as everybody already
+   seated keeps a slot. Nobody is ever unseated for a worse player, which is what makes the total the highest there is. */
+let _lineupSlots = { ref: null, slots: null, nested: true };
+function lineupSlots(positions) {
+  const ref = positions || S.cfg.rosterPositions;
+  if (ref && _lineupSlots.ref === ref) return _lineupSlots;
+  const slots = (ref || []).filter(p => !['BN', 'IR', 'TAXI'].includes(p))
+    .map((s, i) => ({ slot: s, i, elig: SLOT_ELIG[s] || [s], n: (SLOT_ELIG[s] || [s]).length })).sort((a, b) => a.n - b.n || a.i - b.i);
+  // two slots that share a position while each takes one the other does not
+  const nested = slots.every(a => slots.every(b => !a.elig.some(p => b.elig.includes(p)) || a.elig.every(p => b.elig.includes(p)) || b.elig.every(p => a.elig.includes(p))));
+  const out = { ref, slots, nested };
+  if (!positions) _lineupSlots = out;
+  return out;
+}
+/** `positions` limits it to some of the league's slots, for a week where the others are already locked. */
+function optimalLineup(players, key, positions) {
   const get = typeof key === 'function' ? key : (p) => (p[key] || 0);
-  const rp = (S.cfg.rosterPositions || []).filter(p => !['BN', 'IR', 'TAXI'].includes(p));
-  const pool = players.slice().sort((a, b) => get(b) - get(a));
-  const used = new Set();
-  const slots = rp.map((s, i) => ({ slot: s, i, elig: SLOT_ELIG[s] || [s], n: (SLOT_ELIG[s] || [s]).length }));
-  slots.sort((a, b) => a.n - b.n || a.i - b.i);
-  const out = [];
-  for (const s of slots) {
+  const { slots, nested } = lineupSlots(positions);
+  const pool = players.map(p => [get(p), p]).sort((a, b) => b[0] - a[0]);
+  let starters = null;
+  if (!nested) {
+    const seat = new Array(slots.length).fill(null);
+    const place = (p, seen) => {
+      for (let i = 0; i < slots.length; i++) {
+        if (seen[i] || !slots[i].elig.includes(p.pos)) continue;
+        seen[i] = true;
+        if (!seat[i] || place(seat[i], seen)) { seat[i] = p; return true; }
+      }
+      return false;
+    };
+    let open = slots.length;
+    for (const [, p] of pool) { if (!open) break; if (place(p, [])) open--; }
+    starters = seat;
+  }
+  const used = new Set(), out = [];
+  slots.forEach((s, k) => {
     let best = null;
-    for (const p of pool) { if (used.has(p.id)) continue; if (s.elig.includes(p.pos)) { best = p; break; } }
+    if (starters) best = starters[k];
+    else for (const [, p] of pool) { if (used.has(p.id)) continue; if (s.elig.includes(p.pos)) { best = p; break; } }
     if (best) used.add(best.id);
     out.push({ slot: s.slot, i: s.i, player: best });
-  }
+  });
   out.sort((a, b) => a.i - b.i);
   return out;
 }
@@ -310,22 +346,50 @@ function pwOpp(p, wk) { const r = p && p.wk && p.wk[wk]; return r ? r.o : null; 
 /* A manager never actually starts a player on bye — they stream someone. This is
    what an off-the-wire replacement is worth, so bye weeks cost depth, not the world. */
 const STREAM = { QB: 12.0, RB: 6.2, WR: 6.4, TE: 4.4, K: 7.4, DEF: 6.0 };
+/** Free agents Sleeper projects but the trade market does not price (kickers, defences, depth) join the index, so a
+ *  pickup is chosen from everyone who could actually be picked up. */
+function addProjectedFreeAgents() {
+  if (!S.projInfo || !S.projInfo.full) return;
+  const from = Math.max(1, S.lastPlayed + 1), usable = new Set();
+  (S.cfg.rosterPositions || []).forEach(sl => (SLOT_ELIG[sl] || [sl]).forEach(p => usable.add(p)));
+  for (const id in S.wproj) {
+    if (S.index[id]) continue;
+    const m = S.players[id]; if (!m || !m.t || !usable.has(m.p)) continue;
+    let best = 0; for (let w = from; w <= 18; w++) if (S.wproj[id][w]) best = Math.max(best, S.wproj[id][w].p);
+    if (best >= 2) ensurePlayer(id);
+  }
+}
 function applyProjections() {
   const wp = S.wproj || {};
+  const owned = new Set(); S.teams.forEach(t => t.players.forEach(p => owned.add(p.id)));
   let covered = 0, total = 0;
   for (const id in S.index) {
     const p = S.index[id]; total++;
     const w = wp[id];
     p.wk = null;
-    if (!w) continue;
     const all = [];
-    for (let k = 1; k <= 18; k++) if (w[k]) all.push(w[k].p);
-    if (!all.length) continue;
+    if (w) for (let k = 1; k <= 18; k++) if (w[k]) {
+      all.push(w[k].p);
+      // the weekly feed names the opponent but not always the venue; the schedule knows it
+      if (w[k].h === null) { const g = nflGame(p.team, k); w[k].h = g ? (g.home ? 1 : 0) : 1; }
+    }
+    if (!all.length) {
+      // Sleeper projects every player it expects to see the field. A healthy free agent it has no line for all season
+      // is not one of them, and a guess made from his trade price would rank him above people who will actually play
+      if (S.projInfo && S.projInfo.full && !owned.has(id) && !p.injury) { p.ppg = 0; p.ppgHealthy = 0; p.vol = volFor(p.pos, 0); p.projSource = 'none'; if (!isDynasty()) p.fppg = 0; }
+      continue;
+    }
     p.wk = w; covered++;
     p.projSeason = sum(all);
     p.projGames = all.length;
     const rest = [];
-    for (let k = Math.max(1, S.lastPlayed + 1); k <= S.horizon; k++) if (w[k]) rest.push(w[k].p);
+    // Sleeper lists everyone it expects to play, so a healthy man with no line in a week his team plays counts as a zero.
+    // Leaving the week out would price a backup on the one game he started. (An injured player's weeks are handled later.)
+    const zeros = S.projInfo && S.projInfo.full && S.nflSched && p.team && !p.injury;
+    for (let k = Math.max(1, S.lastPlayed + 1); k <= S.horizon; k++) {
+      if (w[k]) rest.push(w[k].p);
+      else if (zeros && nflGame(p.team, k) && S.projInfo.weeks.includes(k)) rest.push(0);
+    }
     p.ppg = rest.length ? mean(rest) : mean(all);
     // in a redraft league the two timelines are the same one, so the future
     // projection has to follow the real weekly lines rather than the value curve
