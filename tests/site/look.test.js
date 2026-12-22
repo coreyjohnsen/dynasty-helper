@@ -119,3 +119,50 @@ test('a hurt player reads as out, not as on a bye', async () => {
   });
   assert.deepEqual(r, ['out', true]);
 });
+test('the bracket is a tree: every game sits between the two that feed it, whatever the size or seeding', async () => {
+  const pg = await open(); await load(pg);
+  const out = await pg.evaluate(() => {
+    const T = S.teams.map(t => t.rosterId), res = {}, w = m => ({ w: m }), keep = S.league.settings;
+    const run = (name, list, teams) => {
+      S.league.settings = Object.assign({}, keep, { playoff_teams: teams }); buildPlayoffs(list, []);
+      const c = bracketCard({ all: true }), host = document.createElement('div'); host.style.width = '1500px'; host.append(c); document.body.append(host);
+      const box = e => e.getBoundingClientRect(), mid = e => box(e).top + box(e).height / 2, cells = [...c.querySelectorAll('.bk-c')], R = S.po.layout.R;
+      let off = 0; const col = r => cells.filter(e => e.style.gridColumn.startsWith(String(r)));
+      for (let r = 2; r <= R; r++) col(r).forEach((e, k) => { const f = col(r - 1); off = Math.max(off, Math.abs(mid(e) - (mid(f[2 * k]) + mid(f[2 * k + 1])) / 2)); });
+      const next = (r, k) => [...col(r)[k].querySelectorAll('.bk-n')].map(x => x.textContent);
+      // each side of a decided game came out of the slot beside it
+      let fed = true; for (let r = 2; r <= R; r++) col(r).forEach((e, k) => next(r, k).forEach((n, i) => { if (S.teams.some(t => t.name === n) && !next(r - 1, 2 * k + i).includes(n)) fed = false; }));
+      res[name] = { off: off < 1.5, fed, games: c.querySelectorAll('.bk-g:not(.bk-solo)').length === list.length, byes: c.querySelectorAll('.bk-bye').length };
+      host.remove();
+    };
+    const [a, b, d, e, f, g, i, j] = T;
+    run('four', [{ r: 1, m: 1, t1: a, t2: e, w: a, l: e }, { r: 1, m: 2, t1: b, t2: d, w: d, l: b }, { r: 2, m: 3, p: 1, t1: a, t2: d, t1_from: w(1), t2_from: w(2) }, { r: 2, m: 4, p: 3, t1: e, t2: b, t1_from: { l: 1 }, t2_from: { l: 2 } }], 4);
+    run('six', [{ r: 1, m: 1, t1: d, t2: g, w: g, l: d }, { r: 1, m: 2, t1: e, t2: f }, { r: 2, m: 3, t1: a, t2: null, t2_from: w(2) }, { r: 2, m: 4, t1: b, t2: g, t2_from: w(1) }, { r: 3, m: 5, p: 1, t1_from: w(3), t2_from: w(4) }], 6);
+    // a reseeded league gives the teams and not where they came from
+    run('reseeded', [{ r: 1, m: 1, t1: d, t2: g, w: g, l: d }, { r: 1, m: 2, t1: e, t2: f, w: e, l: f }, { r: 2, m: 3, t1: a, t2: g, w: a, l: g }, { r: 2, m: 4, t1: b, t2: e }, { r: 3, m: 5, p: 1, t1: a, t2: null }], 6);
+    run('eight', [[a, j], [e, f], [b, i], [d, g]].map(([x, y], k) => ({ r: 1, m: k + 1, t1: x, t2: y, w: x, l: y })).concat([{ r: 2, m: 5, t1: a, t2: e, t1_from: w(1), t2_from: w(2) }, { r: 2, m: 6, t1: b, t2: d, t1_from: w(3), t2_from: w(4) }, { r: 3, m: 7, p: 1, t1_from: w(5), t2_from: w(6) }]), 8);
+    return res;
+  });
+  const ok = byes => ({ off: true, fed: true, games: true, byes });
+  assert.deepEqual(out, { four: ok(0), six: ok(2), reseeded: ok(2), eight: ok(0) });
+});
+test('a season played out in the simulator is drawn as the same tree, with its champion at the end', async () => {
+  const pg = await open(); await load(pg);
+  const r = await pg.evaluate(() => { const s = simulateOneSeason(), v = bracketView(s); return [v.querySelectorAll('.bk-g:not(.bk-solo)').length === s.bracket.flatMap(x => x.games).length, v.querySelector('.bk-ch .bk-n').textContent === s.champion.team.name, v.querySelectorAll('.bk-bye').length === (s.bracket[0].byes || []).length]; });
+  assert.deepEqual(r, [true, true, true]);
+});
+test('Team Needs: one verdict a position, the report of the team you press, and the neediest first on request', async () => {
+  const pg = await open(); await load(pg); await pg.evaluate(() => go('scout'));
+  const n = await pg.evaluate(() => [document.querySelectorAll('.nd-t tbody tr').length === S.teams.length, document.querySelector('.nd-r h2').textContent === S.teamById[S.myRosterId].name,
+    [...document.querySelectorAll('.nd-t tbody td')].every(e => e.querySelector('.p-face') && e.querySelector('.nd-v').textContent)]);
+  assert.deepEqual(n, [true, true, true]);
+  const other = pg.locator('.nd-n[aria-pressed=false]').first(), name = await other.locator('b').textContent();
+  await other.focus(); await pg.keyboard.press('Enter'); assert.equal(await pg.locator('.nd-r h2').textContent(), name);
+  await pg.click('.nd-t thead th:nth-child(3) .thb');
+  assert.ok(await pg.evaluate(() => { const D = depthLeague(), v = [...document.querySelectorAll('.nd-t tbody tr')].map(r => NEED_ORDER[D.byTeam[S.teams.find(t => t.name === r.querySelector('.p-who b').textContent).rosterId].RB.shape]); return v.every((x, i) => !i || v[i - 1] <= x); }));
+  await pg.click('.nd-r .btn'); assert.equal(await pg.evaluate(() => S.view + FinderUI.partners.length), 'finder1');
+});
+test('a team near the top of the league at a position is never said to need a starter there', async () => {
+  const pg = await open(); await load(pg);
+  assert.ok(await pg.evaluate(() => { const D = depthLeague(); return S.teams.every(t => D.positions.every(p => { const e = D.byTeam[t.rosterId][p]; return e.shape !== 'thin' || e.zStart < .2; })); }));
+});
