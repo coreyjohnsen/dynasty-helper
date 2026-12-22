@@ -118,8 +118,8 @@ function viewPlayers() {
     : null;
 
   const top = Object.values(S.index).filter(p => RANK_POS.includes(p.pos) && (p.dv || 0) > 1500).sort((a, b) => (b.trend30 || 0) - (a.trend30 || 0));
-  const wall = (l, title) => el('div.p-mw', el('h2', title), el('div', l.map(p => el('button', { type: 'button', style: { '--c': clubDark(p) }, title: p.name, onclick: () => openMan(p) }, cutout(p), el('span', el('b', lastName(p.name)), diffB(p.trend30, 0))))));
-  const up = top.filter(p => p.trend30 > 0).slice(0, 5), down = top.filter(p => p.trend30 < 0).slice(-5).reverse(), movers = up.length > 2 && down.length > 2 ? el('section.p-movers', wall(up, 'Rising this month'), wall(down, 'Falling this month')) : null;
+  const wall = (l, title, up) => el('div.p-mw' + (up ? '.p-rise' : '.p-fall'), el('h2', el('i', { 'aria-hidden': 'true' }, up ? '▲' : '▼'), title), el('div', l.map(p => el('button', { type: 'button', title: `${p.name}, ${p.pos}, ${p.team || 'no team'}`, onclick: () => openMan(p) }, cutout(p), el('span', el('b', lastName(p.name)), diffB(p.trend30, 0), el('small', 'now ' + kfmt(Math.round(p.dv))))))));
+  const up = top.filter(p => p.trend30 > 0).slice(0, 5), down = top.filter(p => p.trend30 < 0).slice(-5).reverse(), movers = up.length > 2 && down.length > 2 ? el('section.p-movers', wall(up, 'Rising this month', true), wall(down, 'Falling this month')) : null;
   wrap.appendChild(el('section', el('h2', isDynasty() ? 'Dynasty rankings' : 'Season rankings', el('small', shownPlayers + ' of ' + total + (showPicks && !key ? ', with this league\'s draft picks where their value puts them' : ''))),
     controls, none || h('div', { style: { marginTop: '20px' } }, manTable(list, { rank: order, owner: true, mx: Math.max(1, ...priced.slice(0, 1).map(p => p.dv || 0)), tag: marketTags, sort: { key: key ? PlayersUI.sort : 'dv', set: v => { PlayersUI.sort = v; render(); } } })), more));
   const finish = () => { const out = h('div.pro'); if (movers && !(fold && PlayersUI.sec !== 'rank')) out.append(movers); wrap.classList.add('p-pad'); out.append(wrap); return out; };

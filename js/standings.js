@@ -18,7 +18,7 @@ function titleRace() {
   return el('section.p-race', el('h2', 'Title race', el('small', 'chance of winning it all, from ' + kfmt(S.sim.n || S.simN) + ' simulated seasons')), el('div.p-rc', { style: { '--n': L.length } }, L.map(t => {
     const o = oddsOf(t), star = stars(t, 1)[0], v = o.title;
     return el('button' + (t.rosterId === S.myRosterId ? '.p-me' : ''), { type: 'button', title: `${t.name}: ${pct(v, 1)} to win it, ${pct(o.playoff, 0)} to make the playoffs`, style: Object.assign(teamVars(t), { '--h': v / m }), onclick: () => toTeam(t) },
-      star ? cutout(star) : null, el('span.p-col', el('b', pct(v, v > 0 && v < .1 ? 1 : 0))), el('span.p-cn', t.name));
+      star ? cutout(star) : null, el('span.p-col', el('b', pct(v, v > 0 && v < .1 ? 1 : 0))), el('span.p-cn', mark(t), el('span', t.name)));
   })));
 }
 /** Where each team finishes, as a row of bars from first to last. */

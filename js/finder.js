@@ -122,7 +122,7 @@ function viewFinder() {
         prefer: 'Trades that sell a player the market is overpaying for, or buy one it is underpricing, rank higher.',
         only: 'Show only trades with a buy-low or sell-high player in them.'
       }[FinderUI.signal])),
-    h('button.btn.pri', { onclick: () => { run(); render(); } }, 'Find trades')
+    h('button.btn.pri.findgo', { onclick: () => { run(); render(); } }, 'Find trades')
   )));
 
   wrap.appendChild(signalBoard(T, (id) => { FinderUI.focus = id; FinderUI.partners = []; FinderUI.autorun = true; FinderUI.boardOpen = false; render(); window.scrollTo(0, 0); }));

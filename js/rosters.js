@@ -4,7 +4,7 @@ const RosterUI = { team: null, sort: 'dv', group: true };
 /** A team's colour across the page with its best players in it. */
 function teamHero(t, line) {
   const top = stars(t, 7);
-  return el('section.p-hero.p-one', { style: teamVars(t) }, cutGroup(top, '.p-wide'), el('div.p-h-txt', el('h1', t.name), el('p', S.gamesPlayed ? recordOf(t) + (t.window ? ', ' + String(t.window).toLowerCase() : '') : t.window || ''), line ? el('p', line) : null));
+  return el('section.p-hero.p-one', { style: teamVars(t) }, cutGroup(top, '.p-wide'), el('div.p-h-txt.p-h-av', bigMark(t), el('h1', t.name), el('p', S.gamesPlayed ? recordOf(t) + (t.window ? ', ' + String(t.window).toLowerCase() : '') : t.window || ''), line ? el('p', line) : null));
 }
 /** Six numbers about a team and its place in the league on each. */
 function teamFacts(t) {
@@ -17,21 +17,37 @@ function teamFacts(t) {
   else f.push([ord(t.powerRank), 'in power', null], [ord(isDynasty() ? t.futureRank : t.valueRank), isDynasty() ? 'in 2-3 years' : 'in value', null]);
   return el('section.p-facts', f.map(([a, b, c]) => el('div', el('b' + (String(a).length > 6 ? '.p-long' : ''), a), el('span', b), c ? el('i' + (c <= 3 ? '.p-top' : c >= n - 2 ? '.p-low' : ''), ord(c)) : null)));
 }
-/** Every player placed by age and scoring, drawn as their own face. */
+/** What a player scores in a usual week when he can play, so one on IR is judged on his football. */
+function healthyPts(p) { return p.ppgHealthy || p.ppg || 0; }
+/** The scoring that splits the map: the middle starter in this league. */
+function typicalStarter() {
+  const v = S.teams.flatMap(t => t.players.filter(p => t.starterIds.has(p.id) && POS4.includes(p.pos)).map(healthyPts)).filter(x => x > 0).sort((a, b) => a - b);
+  return v.length ? v[v.length >> 1] : 10;
+}
+/** Every player placed by age and scoring, drawn as their own face, in four quarters: 27 splits young from old, the league's middle starter splits high from low. */
 function ageMap(t) {
-  const N0 = isNarrow(), W = 860, H = N0 ? 900 : 460, k = N0 ? 1.75 : 1, P = t.players.filter(p => POS4.includes(p.pos) && p.age && ((p.dv || 0) > 500 || (p.ppg || 0) > 6)).sort((a, b) => (b.dv || 0) - (a.dv || 0)).slice(0, 26);
+  const N0 = isNarrow(), W = 900, H = N0 ? 1060 : 540, k = N0 ? 1.75 : 1, P = t.players.filter(p => POS4.includes(p.pos) && p.age && ((p.dv || 0) > 500 || healthyPts(p) > 6)).sort((a, b) => (b.dv || 0) - (a.dv || 0)).slice(0, N0 ? 16 : 24);
   if (P.length < 3) return el('p.p-mut', 'Not enough priced players to draw.');
-  const a0 = Math.min(20.5, ...P.map(p => p.age - .5)), a1 = Math.max(35, ...P.map(p => p.age + 1)), m = Math.max(24, ...P.map(p => (p.ppg || 0) + 2)), px = a => 46 * k + (a - a0) / (a1 - a0) * (W - 80 * k), py = v => H - 40 * k - v / m * (H - 60 * k);
-  const N = P.map(p => ({ p, r: (15 + Math.sqrt((p.dv || 0) / 10000) * 33) * k, x: px(p.age), y: py(p.ppg || 0) }));
-  // push overlapping faces apart, the more valuable one moving less
-  for (let i = 0; i < 160; i++) {
-    N.forEach((u, j) => { for (let q = j + 1; q < N.length; q++) { const v = N[q], dx = v.x - u.x || .1, dy = v.y - u.y || .1, d = Math.hypot(dx, dy), g = u.r + v.r + 1 - d; if (g > 0) { const f = g / d * .5; v.x += dx * f * .8; v.y += dy * f * .5; u.x -= dx * f * .35; u.y -= dy * f * .2; } } });
-    N.forEach(u => { u.x = clamp(u.x, u.r + 28 * k, W - u.r); u.y = clamp(u.y, u.r, H - 30 * k - u.r); });
+  const L = 54 * k, T = 32 * k, B = H - 60 * k, R = W - 14 * k, AGE = 27;
+  const a0 = Math.min(21, ...P.map(p => p.age - .3)), a1 = Math.max(32, ...P.map(p => p.age + .5)), mid = typicalStarter(), m = Math.max(18, mid / .7, ...P.map(p => healthyPts(p) + 1));
+  const px = a => L + (a - a0) / (a1 - a0) * (R - L), py = v => B - v / m * (B - T), X0 = px(AGE), Y0 = py(mid);
+  // names are set in pixels and the map is not, so how much room one needs depends on how wide the map is drawn
+  const css = typeof document === 'undefined' ? 1 : +getComputedStyle(document.documentElement).getPropertyValue('--z') || 1, wide = Math.min(innerWidth / css - 80, 1800), px1 = W / (N0 ? innerWidth - 32 : wide > 1100 ? (wide - 44) * .554 : wide);
+  const N = P.map(p => ({ p, w: (lastName(p.name).length * 3.1 + 8 + (p.injury ? 9 : 0)) * px1, r: (14 + Math.sqrt((p.dv || 0) / 10000) * 23) * k, x: px(p.age), y: py(healthyPts(p)), old: p.age >= AGE, top: healthyPts(p) >= mid }));
+  // push overlapping faces and names apart, the more valuable one moving less, and never across a dividing line
+  for (let i = 0; i < 220; i++) {
+    N.forEach((u, j) => { for (let q = j + 1; q < N.length; q++) { const v = N[q], dx = v.x - u.x || .1, dy = v.y - u.y || .1, gx = Math.max(u.r + v.r, u.w + v.w, u.r * .8 + v.w, v.r * .8 + u.w) - Math.abs(dx), gy = u.r + v.r + 8 * px1 - Math.abs(dy); if (gx > 0 && gy > 0) { if (gx < gy * 1.2) { const s = Math.sign(dx) * gx; v.x += s * .4; u.x -= s * .16; } else { const s = Math.sign(dy) * gy; v.y += s * .3; u.y -= s * .12; } } } });
+    N.forEach(u => { u.x = clamp(u.x, u.old ? X0 + 3 * k : L + Math.max(u.r, u.w), u.old ? R - Math.max(u.r, u.w) : X0 - 3 * k); u.y = clamp(u.y, u.top ? T + u.r : Y0 + 3 * k, u.top ? Y0 - 3 * k : B - u.r - 4 * px1); });
   }
-  const X = a => px(a) / W * 100 + '%', Y = v => py(v) / H * 100 + '%', yr = []; for (let y = Math.ceil(a0 / 2) * 2; y < a1; y += 2) yr.push(y);
-  return el('div.p-am', { style: { aspectRatio: W + '/' + H } }, el('span.p-am-z', { style: { left: X(a0), right: 100 - px(27) / W * 100 + '%' } }, isDynasty() ? 'Building years' : 'Under 27'), el('span.p-am-z.p-b', { style: { left: X(27), right: 0 } }, isDynasty() ? 'Win now' : '27 and over'),
-    [5, 10, 15, 20].filter(v => v < m).map(v => el('span.p-am-y', { style: { top: Y(v) } }, String(v))), yr.map(y => el('span.p-am-x', { style: { left: X(y) } }, String(y))),
-    N.map(u => el('button.p-am-p', { type: 'button', style: { left: u.x / W * 100 + '%', top: u.y / H * 100 + '%', width: u.r * 2 / W * 100 + '%' }, title: `${u.p.name}: ${Math.floor(u.p.age)}, ${fmt(u.p.ppg || 0, 1)} a week, worth ${kfmt(Math.round(u.p.dv || 0))}`, onclick: () => openMan(u.p) }, face(u.p), u.r > (k > 1 ? 31 : 24) * k ? el('b', lastName(u.p.name)) : null)));
+  const X = v => v / W * 100 + '%', Y = v => v / H * 100 + '%', yr = [], bottom = H - 30 * k; for (let y = Math.ceil(a0 / 2) * 2; y < a1; y += 2) yr.push(y);
+  const dyn = isDynasty(), quad = (cls, x, y, x2, y2, name, sub) => el('span.p-am-q' + cls, { style: { left: X(x), top: Y(y), width: X(x2 - x), height: Y(y2 - y) } }, el('span', el('b', name), el('small', sub)));
+  return el('div.p-am', { style: { aspectRatio: W + '/' + H } },
+    quad('.p-q1', L, 0, X0, Y0, dyn ? 'Cornerstones' : 'Young starters', 'young, scoring now'), quad('.p-q2.p-qr', X0, 0, W, Y0, dyn ? 'Win now' : 'Proven starters', 'older, scoring now'),
+    quad('.p-q3.p-qb', L, Y0, X0, bottom, dyn ? 'Developing' : 'Young depth', 'young, not there yet'), quad('.p-q4.p-qb.p-qr', X0, Y0, W, bottom, 'Veteran depth', 'older, scoring less'),
+    [5, 10, 15, 20, 25].filter(v => v < m).map(v => [el('span.p-am-l', { style: { top: Y(py(v)), left: X(L) } }), el('span.p-am-y', { style: { top: Y(py(v)), right: 100 - (L - 7 * k) / W * 100 + '%' } }, String(v))]),
+    yr.map(y => el('span.p-am-x', { style: { left: X(px(y)), top: Y(bottom + 6 * k) } }, String(y))),
+    el('span.p-am-ax.p-ax-x', { style: { right: 100 - (L - 7 * k) / W * 100 + '%', top: Y(bottom + 6 * k) } }, 'Age'), el('span.p-am-ax.p-ax-y', { style: { top: Y(bottom / 2) } }, 'Points a week'),
+    N.map(u => { const short = u.p.injury && u.p.inj && u.p.inj.kind !== 'day' ? INJ_SHORT[u.p.injury] || u.p.injury : ''; return el('button.p-am-p', { type: 'button', style: { left: X(u.x), top: Y(u.y), width: X(u.r * 2) }, title: `${u.p.name}: ${Math.floor(u.p.age)}, ${fmt(healthyPts(u.p), 1)} a week${short ? ' when healthy' : ''}, worth ${kfmt(Math.round(u.p.dv || 0))}`, onclick: () => openMan(u.p) }, face(u.p), el('b', lastName(u.p.name), short ? el('em', short) : null)); }));
 }
 function picksGrid(t) {
   const ys = [...new Set(S.teams.flatMap(x => x.pickAssets.map(p => p.season)))].sort(), rs = [...new Set(S.teams.flatMap(x => x.pickAssets.map(p => p.round)))].sort((a, b) => a - b).slice(0, 5);
@@ -46,8 +62,8 @@ function viewRoster() {
   if (RosterUI.team === null || !S.teamById[RosterUI.team]) RosterUI.team = (mine || teams[0]).rosterId;
   const t = S.teamById[RosterUI.team], n = teams.length, out = h('div.pro');
   out.append(teamSwitch('Teams', (mine ? [mine] : []).concat(teams.filter(x => x !== mine).sort((a, b) => a.powerRank - b.powerRank)), t, x => { RosterUI.team = x.rosterId; render(); }), teamHero(t), teamFacts(t));
-  out.append(el('div.p-cols', el('section', el('h2', 'Now or later', el('small', 'points a week by age; a bigger face is worth more')), ageMap(t)), el('aside',
-    el('section', el('h2', 'Against the league', el('small', 'starters, points a week')), POS4.map(pos => el('div.p-ps', el('b', pos), strip(teams.map(x => x.posNow[pos]), t.posNow[pos]), el('span', fmt(t.posNow[pos], 1)), el('i', ord(t.posNow[pos + 'Rank']))))),
+  out.append(el('div.p-cols.p-even', { style: teamVars(t) }, el('section', el('h2', 'Now or later', el('small', 'a bigger face is worth more' + (isNarrow() && t.players.length > 16 ? '; top 16 shown' : ''))), ageMap(t)), el('aside',
+    el('section', el('h2', 'Against the league', el('small', 'starters, points a week')), POS4.map(pos => el('div.p-ps', el('b', pos), strip(teams.map(x => x.posNow[pos]), t.posNow[pos]), el('span', fmt(t.posNow[pos], 1)), el('i', ord(t.posNow[pos + 'Rank']), el('small', ' of ' + n))))),
     isDynasty() ? picksGrid(t) : null)));
   const body = el('div.p-pad.grid'), changes = hypRosterChanges(t), inj = injuryReportCard(t);
   if (changes) body.append(changes);
@@ -87,11 +103,12 @@ function injuryReportCard(t) {
 }
 function rosterTable(t) {
   const from = HYP.on && S.base ? S.base : null, best = Math.max(1, ...t.players.map(p => p.dv || 0));
-  const tag = p => [t.taxi.has(p.id) ? el('em', 'taxi') : t.ir.has(p.id) ? el('em', 'IR') : t.starterIds.has(p.id) ? el('em', 'starts') : null, from && from.own[p.id] !== t.rosterId ? el('em.p-new', 'what if') : null];
+  const tag = p => [t.taxi.has(p.id) ? el('em', 'taxi') : t.ir.has(p.id) ? (p.injury === 'IR' ? null : el('em', 'IR')) : t.starterIds.has(p.id) ? el('em', 'starts') : null, from && from.own[p.id] !== t.rosterId ? el('em.p-new', 'what if') : null];
   if (!RosterUI.group && !isSimple()) {
     const k = RosterUI.sort || 'dv', wk = nextWeek(), key = { week: p => onBye(p, wk) ? 0 : pw(p, wk), age: p => -(p.age || 99) }[k] || (p => p[k] || 0);
     return manTable(t.players.slice().sort((a, b) => key(b) - key(a)), { mx: best, tag, total: t.totalValue || 1, sort: { key: k, set: v => { RosterUI.sort = v; render(); } } });
   }
   const groups = {}; t.players.forEach(p => { const k = POS4.concat(['K', 'DEF']).includes(p.pos) ? p.pos : 'Other'; (groups[k] = groups[k] || []).push(p); });
-  return el('div', POS4.concat(['K', 'DEF', 'Other']).filter(k => groups[k]).map(k => manTable(groups[k].sort((a, b) => (b.dv || 0) - (a.dv || 0) || (b.ppg || 0) - (a.ppg || 0)), { head: k, mx: best, tag, total: t.totalValue || 1 })));
+  const said = k => POS4.includes(k) ? [k, el('small', groups[k].length + (groups[k].length > 1 ? ' players, ' : ' player, ') + ord(t.posNow[k + 'Rank']) + ' in the league')] : [k];
+  return el('div.p-ros', POS4.concat(['K', 'DEF', 'Other']).filter(k => groups[k]).map(k => manTable(groups[k].sort((a, b) => (b.dv || 0) - (a.dv || 0) || (b.ppg || 0) - (a.ppg || 0)), { head: said(k), fit: true, mx: best, tag })));
 }
