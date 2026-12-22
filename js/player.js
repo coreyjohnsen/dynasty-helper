@@ -6,184 +6,106 @@ function openPlayer(id, back) {
   S.view = 'player';
   render(); window.scrollTo(0, 0);
 }
-/** A player's name, rendered as a link into the player page. In the default
- *  view it carries the player's headshot, so a face turns up wherever a name
- *  does — trades, the draft board, head to head, everywhere. Pass
- *  `face: false` where the surrounding row already shows one. */
+/** A player's name as a link that opens the side panel, with the photo beside it unless `face: false` says the row has one. */
 function pname(p, opts) {
   opts = opts || {};
   if (!p || p.pos === 'PICK' || !p.id) return h('span', (p && (p.name || p.label)) || '—');
-  const el = h('span.plink', {
-    tabindex: 0, role: 'link',
-    style: opts.style || null,
-    onclick: (e) => { e.stopPropagation(); openPlayer(p.id); },
-    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openPlayer(p.id); } }
-  }, p.name);
-  attachCardPop(el, p);
-  if (!isSimple() || opts.face === false) return opts.mirror ? h('span.pnf.mir', el) : el;
-  // mirrored puts the headshot on the outside, so two of these facing each other
-  // read as a pair rather than as two left-aligned lists
-  return h('span.pnf' + (opts.mirror ? '.mir' : ''), playerFace(p, { sm: true }), el);
+  const open = e => { e.stopPropagation(); openMan(p); };
+  const link = h('span.plink', { tabindex: 0, role: 'button', style: opts.style || null, onclick: open,
+    onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } } }, p.name);
+  if (opts.face === false) return opts.mirror ? h('span.pnf.mir', link) : link;
+  // mirrored puts the photo on the outside, so two of these facing each other read as a pair
+  return h('span.pnf' + (opts.mirror ? '.mir' : ''), playerFace(p, { sm: true }), link);
+}
+
+/* ================= one player, beside the page =================
+   What most clicks on a name want: the season so far, what is next, the price, and a way to an offer. It opens over the
+   page, so closing it leaves you where you were; the full page behind "Full profile" has the rest. */
+const MAN = { open: null };
+function shutMan() {
+  const o = MAN.open; if (!o) return; MAN.open = null; o.dl.remove(); o.bk.remove(); document.removeEventListener('keydown', o.keys);
+  if (o.was && o.was.isConnected) o.was.focus({ preventScroll: true });
+}
+/** The player `p`'s facts, for the panel and the top of the full page. */
+function manFacts(p) {
+  const wk = S.phase === 'offseason' ? 0 : nextWeek(), peers = Object.values(S.index).filter(x => x.pos === p.pos && x.ppg > 0).sort((a, b) => b.ppg - a.ppg), rank = peers.indexOf(p) + 1;
+  const out = [[p.dv ? kfmt(Math.round(p.dv)) : '–', 'worth' + (p.rank ? ', ' + ord(p.rank) + ' overall' : ''), p.trend30 ? el('span', { title: 'Change in 30 days' }, diffB(p.trend30, 0), el('small', ' in 30 days')) : null],
+    [fmt(p.ppg || 0, 1), 'points a week', rank ? ord(rank) + ' ' + p.pos : null]];
+  if (wk && p.pos !== 'PICK') {
+    const d = onBye(p, wk) ? null : ssDist(p, wk);
+    out.push([!d ? 'Bye' : d.zero ? 'Out' : `${fmt(Math.max(0, d.m - d.sd * .84), 0)}–${fmt(d.m + d.sd * .84, 0)}`, 'likely in week ' + wk, null]);
+  }
+  const done = playerGameLog(p.id).filter(x => x.state === 'final' && x.pts !== null), exp = w => ((p.wk || {})[w] || {}).p;
+  const rated = done.filter(x => exp(x.week) > 0);
+  if (rated.length) out.push([`${rated.filter(x => x.pts >= exp(x.week)).length} of ${rated.length}`, 'weeks beat projection', null]);
+  else if (isDynasty()) out.push([fmt(p.fppg || 0, 1), 'a week in 2-3 years', null]);
+  return out;
+}
+function factGrid(cls, facts) { return el(cls, facts.map(([a, b, x]) => el('div', el('b', a), el('span', b), x ? el('i', x) : null))); }
+/** Every week of the season as one bar: scores so far, projections after. */
+function seasonBars(p) {
+  const wk = S.phase === 'offseason' ? 99 : nextWeek(), logs = {}, hi = S.poEnd || S.regEnd, wks = []; for (let w = 1; w <= hi; w++) wks.push(w);
+  playerGameLog(p.id).forEach(x => logs[x.week] = x);
+  const val = w => logs[w] && logs[w].state === 'final' && logs[w].pts !== null && !onBye(p, w) ? logs[w].pts : null, pr = w => onBye(p, w) ? null : w >= wk ? pw(p, w) : ((p.wk || {})[w] || {}).p;
+  const m = Math.max(15, ...wks.map(w => Math.max(val(w) || 0, pr(w) || 0)));
+  return el('div.p-sn', wks.map(w => {
+    const v = val(w), q = pr(w), g = (p.wk || {})[w];
+    return el('div' + (w === wk ? '.p-now' : ''), { title: `Week ${w}` + (g && g.o ? `, ${g.h ? 'home to' : 'at'} ${g.o}` : '') + (v !== null ? `: scored ${fmt(v, 1)}` : '') + (q ? `, ${fmt(q, 1)} expected` : '') },
+      el('span.p-sb', v !== null ? el('i' + (v >= (q || 0) ? '.p-hi' : ''), { style: { height: Math.max(0, v) / m * 100 + '%' } }) : q ? el('i.p-est', { style: { height: q / m * 100 + '%' } }) : null, v !== null && q ? el('u', { style: { bottom: q / m * 100 + '%' } }) : null),
+      el('b', v !== null ? fmt(v, 0) : q ? fmt(q, 0) : ''), el('small', onBye(p, w) ? 'bye' : g && g.o ? g.o : String(w)));
+  }));
+}
+function manLine(p) { return [p.pos, p.team || 'no team', p.age ? Math.floor(p.age) : null].filter(Boolean).join(', '); }
+function openMan(p) {
+  if (!p || p.pos === 'PICK') return;
+  const was = MAN.open ? MAN.open.was : document.activeElement; shutMan();
+  const T = ownerOfPlayer(p.id), mine = T && T.rosterId === S.myRosterId, me = S.teamById[S.myRosterId];
+  const near = Object.values(S.index).filter(x => x !== p && x.pos === p.pos && x.dv && /^\d+$/.test(String(x.id))).sort((a, b) => Math.abs(a.dv - (p.dv || 0)) - Math.abs(b.dv - (p.dv || 0))).slice(0, 4).sort((a, b) => b.dv - a.dv);
+  const offer = () => {
+    const a = assetsOf(T).find(x => x.id === p.id), other = S.teamById[TradeUI.b] && TradeUI.b !== me.rosterId ? S.teamById[TradeUI.b] : S.teams.find(x => x !== me);
+    TradeUI.a = me.rosterId; TradeUI.b = mine ? other.rosterId : T.rosterId; TradeUI.aOut = mine ? [a] : priceFor(p); TradeUI.bOut = mine ? [] : [a]; TradeUI.result = null; TradeUI.sig = null;
+    shutMan(); goView('trade');
+  };
+  const dl = el('aside.p-man', { role: 'dialog', 'aria-modal': 'true', 'aria-label': p.name },
+    el('div.p-m-h', { style: { '--c': clubDark(p) } }, cutout(p), el('div', el('small', p.pos === 'DEF' ? 'Defence' : p.name.split(' ')[0]), el('h1', p.pos === 'DEF' ? p.name : lastName(p.name)), el('p', manLine(p))), el('button.p-x', { type: 'button', 'aria-label': 'Close', onclick: shutMan }, '×')),
+    factGrid('div.p-m-f', manFacts(p)),
+    p.injury ? el('section.p-hurt', el('b', p.injury), ' ' + (injuryTitle(p) || '').replace(p.injury, '').replace(/^[ ,·]+/, '')) : null,
+    el('section', el('h2', 'Season', el('small', S.lastWeek ? 'bars are scores, red lines were expected' : 'projected points')), seasonBars(p)),
+    near.length > 1 ? el('section', el('h2', 'Priced like'), el('div.p-nr', near.map(x => el('button', { type: 'button', onclick: () => openMan(x) }, face(x), el('b', lastName(x.name)), el('small', kfmt(Math.round(x.dv))))))) : null,
+    el('div.p-m-a', T ? el('span.p-tb', mark(T), el('span', mine ? 'On your team' : T.name)) : el('span', 'Free agent'),
+      el('span.p-m-b', el('button.btn', { type: 'button', onclick: () => { shutMan(); openPlayer(p.id); } }, 'Full profile'),
+        T && me ? el('button.btn.pri', { type: 'button', onclick: offer }, mine ? 'Offer in a trade' : 'Build an offer') : null)));
+  const bk = el('div.p-bk', { onclick: shutMan });
+  const keys = e => {
+    if (e.key === 'Escape') { shutMan(); return; }
+    if (e.key !== 'Tab') return;
+    const f = $$('button', dl), a = f[0], z = f[f.length - 1], at = document.activeElement;     // the panel keeps the keyboard until it is closed
+    if (e.shiftKey ? at === a : at === z) { e.preventDefault(); (e.shiftKey ? z : a).focus(); }
+  };
+  document.body.append(bk, dl); document.addEventListener('keydown', keys); MAN.open = { dl, bk, was, keys, id: p.id };
+  $('.p-x', dl).focus({ preventScroll: true });
+}
+/** The closest-priced bundle of up to three of your pieces for a player, keeping your lineup as strong as it can. */
+function priceFor(p) {
+  const T = ownerOfPlayer(p.id), me = S.teamById[S.myRosterId], want = assetsOf(T).find(a => a.id === p.id), mine = assetsOf(me).filter(a => a.dv > 350).sort((a, b) => b.dv - a.dv).slice(0, 24), out = [];
+  if (!want || !want.dv) return [];
+  for (let i = 0; i < mine.length; i++) { out.push([mine[i]]); for (let j = i + 1; j < mine.length; j++) { out.push([mine[i], mine[j]]); for (let k = j + 1; k < mine.length; k++) out.push([mine[i], mine[j], mine[k]]); } }
+  const near = out.map(l => ({ l, v: sum(l.map(a => a.dv)) })).filter(x => x.v > want.dv * .97 && x.v < want.dv * 1.12), step = Math.ceil(near.length / 40); let top = null;
+  near.filter((x, i) => i % step === 0).forEach(x => { try { const r = tradeEval(me, T, x.l, [want], 0), g = r.aAfter.now - r.aBefore.now; if (!top || g > top.g) top = { l: x.l, g }; } catch (e) { } });
+  return top ? top.l : [];
 }
 
 /* ================= 9. PLAYER PAGE ================= */
 const PlayerUI = { id: null, back: 'roster', range: 90 };
-/* ================= trading card (player page, Default view) ================= */
-/** NFL draft line for the card: "2023 · Rd 1 · #5", a rookie with no record yet, or undrafted. */
-function draftLine(p) {
-  if (p.draft && p.draft.round) return { top: 'Rd ' + p.draft.round + ' · #' + p.draft.pick, sub: String(p.draft.year || '') };
-  return { top: p.exp === 0 ? 'Rookie' : 'Undrafted', sub: p.exp === 0 ? 'class of ' + (S.season || '') : '' };
-}
-function tradingCard(p, opts) {
-  opts = opts || {};
-  const tier = medalOf(p) || 'none';
-  const dl = draftLine(p);
-  const cell = (k, v, sub) => h('div.pcxs', h('div.pcxk', k), h('div.pcxv', v), sub ? h('div.pcxsub', sub) : null);
-  const isDef = p.pos === 'DEF';
-  const full = !isDef && /^\d+$/.test(String(p.id)) ? 'https://sleepercdn.com/content/nfl/players/' + p.id + '.jpg' : null;
-  const defTeam = String(p.team || p.id || '').toLowerCase();
-  const art = h('div.pcxart' + (isDef ? '.pcxdef' : ''),
-    h('div.pcxpos', p.pos),
-    isDef && defTeam ? h('img.pcxdeflogo', {
-      src: 'https://sleepercdn.com/images/team_logos/nfl/' + defTeam + '.png', alt: '',
-      onerror: e => { e.target.style.visibility = 'hidden'; }
-    }) : null,
-    full ? h('img', {
-      src: full, alt: '',
-      onerror: e => {
-        const im = e.target;
-        if (!im.dataset.fb) { im.dataset.fb = '1'; im.src = 'https://sleepercdn.com/content/nfl/players/thumb/' + p.id + '.jpg'; }
-        else im.style.visibility = 'hidden';
-      }
-    }) : null,
-    h('div.pcxholo'),
-    !isDef && p.team ? h('div.pcxteam', teamLogo(p.team)) : null);
-  const face = h('div.pcxface',
-    h('div.pcxtop', h('div.pcxname', p.name),
-      p.rank ? h('div.pcxrank', '#' + p.rank) : null),
-    art,
-    h('div.pcxmeta', p.pos + (p.posRank ? p.posRank : '') + ' · ' + (p.team || 'Free agent') + (p.age ? ' · ' + fmt(p.age, 0) + ' yrs' : '')),
-    h('div.pcxstats',
-      cell('Value', kfmt(Math.round(p.dv || 0)), isDynasty() ? 'dynasty' : 'redraft'),
-      cell('Pts / wk', fmt(p.ppg || 0, 1), 'projected'),
-      h('div.pcxs.pcxdraft', h('div.pcxk', 'Draft'), h('div.pcxv', dl.top), dl.sub ? h('div.pcxsub', dl.sub) : null)),
-    h('div.pcxglare'));
-  const card = h('div.pcxcard.' + tier + (medalMode() === 'animated' ? '.anim' : '') + (opts.w && opts.w < 220 ? '.sm' : ''), { title: p.medal ? medalTitle(p) : null }, face);
-  // the card leans toward the pointer; the glare and foil follow the same point
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const small = !!opts.w;   // small cards live in scrolling rows, where a finger means scroll, not tilt
-  if (!still) {
-    const move = e => {
-      if (small && e.pointerType === 'touch') return;
-      const r = card.getBoundingClientRect();
-      const x = clamp((e.clientX - r.left) / r.width, 0, 1), y = clamp((e.clientY - r.top) / r.height, 0, 1);
-      card.style.setProperty('--mx', (x * 100).toFixed(1) + '%'); card.style.setProperty('--my', (y * 100).toFixed(1) + '%');
-      card.style.setProperty('--rx', ((0.5 - y) * 18).toFixed(2) + 'deg'); card.style.setProperty('--ry', ((x - 0.5) * 18).toFixed(2) + 'deg');
-      card.style.setProperty('--hx', ((x - 0.5) * 100).toFixed(1) + '%'); card.style.setProperty('--hy', ((y - 0.5) * 100).toFixed(1) + '%');
-    };
-    card.addEventListener('pointerenter', e => { if (small && e.pointerType === 'touch') return; card.classList.add('pcxon'); });
-    card.addEventListener('pointermove', move);
-    card.addEventListener('pointerleave', () => {
-      card.classList.remove('pcxon');
-      ['--mx', '--my', '--rx', '--ry', '--hx', '--hy'].forEach(k => card.style.removeProperty(k));
-    });
-  }
-  if (!opts.w) return card;
-  // a smaller card is the full card scaled down, so its layout never has to be redesigned
-  const k = opts.w / 300;
-  const fit = h('div.pcxfit' + (opts.back ? '.pcxlink' : ''), { style: { width: opts.w + 'px', height: Math.round(420 * k) + 'px' } }, h('div.pcxscale', card));
-  fit.style.setProperty('--k', k.toFixed(4));
-  if (opts.back) {
-    fit.tabIndex = 0; fit.setAttribute('role', 'button'); fit.setAttribute('aria-label', p.name);
-    fit.addEventListener('click', () => openPlayer(p.id, opts.back));
-    fit.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlayer(p.id, opts.back); } });
-  }
-  return fit;
-}
-/* ---- hover preview: rest on any player's name and his card floats up beside it ---- */
-const PCXPOP = { el: null, timer: null };
-function hoverCardsOn() {
-  return isSimple() && LS.get('hovercards', true) !== false && typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches;
-}
-function hideCardPop() {
-  clearTimeout(PCXPOP.timer);
-  if (PCXPOP.el) { PCXPOP.el.remove(); PCXPOP.el = null; }
-}
-function attachCardPop(el, p) {
-  if (!el || !p || !p.id || p.pos === 'PICK') return el;
-  const show = () => {
-    const full = (S.index && S.index[p.id]) || p;
-    if (!full || !full.pos || full.pos === 'PICK' || !el.isConnected) return;
-    hideCardPop();
-    const pop = h('div.pcxpop', tradingCard(full, { w: 210 }));
-    document.body.appendChild(pop); PCXPOP.el = pop;
-    const r = el.getBoundingClientRect(), w = pop.offsetWidth, ph = pop.offsetHeight;
-    let x = r.right + 14; if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 14);
-    const y = clamp(r.top + r.height / 2 - ph / 2, 8, Math.max(8, innerHeight - ph - 8));
-    pop.style.left = x + 'px'; pop.style.top = y + 'px';
-    requestAnimationFrame(() => pop.classList.add('in'));
-  };
-  const arm = () => { if (!hoverCardsOn()) return; clearTimeout(PCXPOP.timer); PCXPOP.timer = setTimeout(show, 260); };
-  el.addEventListener('mouseenter', arm);
-  el.addEventListener('focus', arm);
-  el.addEventListener('mouseleave', hideCardPop);
-  el.addEventListener('blur', hideCardPop);
-  el.addEventListener('mousedown', hideCardPop);
-  return el;
-}
-if (typeof window !== 'undefined') {
-  window.addEventListener('scroll', hideCardPop, true);
-  window.addEventListener('keydown', e => { if (e.key === 'Escape') hideCardPop(); });
-}
+/** Where he was drafted: "2023 · Rd 1 · #5", a rookie with no record yet, or undrafted. */
+function draftLine(p) { return p.draft && p.draft.round ? `${p.draft.year}, round ${p.draft.round}, pick ${p.draft.pick}` : p.exp === 0 ? 'Rookie' : p.exp > 0 && p.pos !== 'DEF' ? 'Undrafted' : null; }
+/** One piece of a deal in a list. */
+function dealItem(a, o) { return assetCard(a, Object.assign({ compact: true }, o)); }
 
-/** A small card for a deal: a player's headshot in his tier frame, or a plain card for a pick or waiver budget. */
-function assetMiniCard(a, o) {
-  o = o || {};
-  const p = a.kind === 'player' ? a.ref : null;
-  const tier = p ? (medalOf(p) || 'none') : 'none';
-  const short = (nm) => { const w = String(nm || '').trim().split(/\s+/); return w.length > 1 ? w[0][0] + '. ' + w.slice(1).join(' ') : nm; };
-  const art = h('div.pxmart');
-  if (p && p.pos === 'DEF') art.appendChild(h('img.pxmdef', {
-    src: 'https://sleepercdn.com/images/team_logos/nfl/' + String(p.team || p.id).toLowerCase() + '.png', alt: '', loading: 'lazy',
-    onerror: e => { e.target.style.visibility = 'hidden'; }
-  }));
-  else if (p && /^\d+$/.test(String(p.id))) art.appendChild(h('img', {
-    src: 'https://sleepercdn.com/content/nfl/players/thumb/' + p.id + '.jpg', alt: '', loading: 'lazy',
-    onerror: e => { e.target.style.visibility = 'hidden'; }
-  }));
-  else art.appendChild(h('div.pxmpick', ico('draft')));
-  art.appendChild(h('span.pxmpos', a.kind === 'faab' ? 'FAAB' : (a.pos === 'PICK' ? 'PICK' : a.pos)));
-  art.appendChild(h('span.pxmval', o.value !== undefined ? o.value : kfmt(Math.round(a.dv || 0))));
-  const el = h('div.pxm.' + tier + (medalMode() === 'animated' ? '.anim' : '') + (o.back && p ? '.pcxlink' : ''),
-    { title: a.name },
-    h('div.pxmface', art, h('div.pxmname', p ? short(a.name) : a.name),
-      h('div.pxmsub', p ? [p.team || 'FA', p.age ? fmt(p.age, 0) + ' yrs' : null].filter(Boolean).join(' · ') : (a.kind === 'faab' ? 'Waiver budget' : 'Draft pick'))),
-    o.onRemove ? h('button.pxmx', { title: 'Remove', 'aria-label': 'Remove ' + a.name, onclick: e => { e.stopPropagation(); hideCardPop(); o.onRemove(); } }, ico('close')) : null);
-  if (p) {
-    attachCardPop(el, p);
-    if (o.back) {
-      el.tabIndex = 0; el.setAttribute('role', 'button');
-      el.addEventListener('click', () => openPlayer(p.id, o.back));
-      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlayer(p.id, o.back); } });
-    }
-  }
-  return o.extra ? h('div.pxmwrap', el, o.extra) : el;
-}
-/** One side of a deal: cards in the Default view, the compact rows otherwise. */
-function dealItem(a, o) { return isSimple() ? assetMiniCard(a, o) : assetCard(a, Object.assign({ compact: !!o.compact }, o)); }
-function tradingCardStage(p, owner) {
-  const bits = [p.college || null, p.exp !== null && p.exp !== undefined ? (p.exp === 0 ? 'rookie' : p.exp + ' yrs exp') : null].filter(Boolean).join(' · ');
-  return h('div.pcxstage',
-    tradingCard(p),
-    h('div.pcxcap',
-      h('div.row', { style: { gap: '8px', justifyContent: 'center', flexWrap: 'wrap' } }, p.injury ? injuryTag(p.injury, p) : null, bits ? h('span.tiny.sec', bits) : null),
-      h('div.tiny.muted', { style: { marginTop: '3px' } },
-        owner ? `Rostered by ${owner.name}` + (owner.taxi.has(p.id) ? ' (taxi squad)' : owner.ir.has(p.id) ? ' (injured reserve)' : owner.starterIds.has(p.id) ? ' (projected starter)' : ' (bench)') : 'Not on any roster in this league')));
-}
 function viewPlayer() {
-  const wrap = h('div.grid');
+  const out = h('div.pro'), wrap = h('div.grid.p-pad');
   const p = S.index[PlayerUI.id];
-  if (!p) return wrap.appendChild(card('Player', null, h('div.empty', 'That player is no longer in the index.'))), wrap;
+  if (!p) return out.appendChild(h('div.p-pad', h('div.empty', 'That player is no longer listed.'))), out;
   const owner = ownerOfPlayer(p.id);
   const log = playerGameLog(p.id, { stats: true });
   // weeks he sat on no roster have no matchup score; fetch his raw stats for them and redraw when they arrive
@@ -200,33 +122,14 @@ function viewPlayer() {
   const myIdx = posPeers.findIndex(x => x.id === p.id);
   const backLabel = (VIEWS.find(v => v.k === PlayerUI.back) || {}).label || 'Back';
 
-  wrap.appendChild(h('div.row', { style: { justifyContent: 'space-between' } },
-    h('button.btn', { onclick: () => { S.view = PlayerUI.back || 'roster'; render(); } }, '← ' + backLabel),
-    h('div.row', { style: { gap: '7px' } },
-      owner ? h('button.btn.sm', { onclick: () => { RosterUI.team = owner.rosterId; S.view = 'roster'; render(); } }, 'View ' + owner.name) : null,
-      h('button.btn.sm', { onclick: () => { StockUI.kind = 'player'; StockUI.id = p.id; S.view = 'stock'; render(); } }, 'Open in Value History'))));
-
-  // ---- header ----
-  const headshot = /^\d+$/.test(p.id) ? 'https://sleepercdn.com/content/nfl/players/thumb/' + p.id + '.jpg' : null;
-  const hdr = card(null, null, h('div.row', { style: { gap: '15px', alignItems: 'center' } },
-    headshot ? h('img', {
-      src: headshot, alt: '', loading: 'lazy',
-      style: { width: '66px', height: '66px', borderRadius: '12px', objectFit: 'cover', background: 'var(--surface-3)', flex: 'none' },
-      onerror: e => e.target.style.visibility = 'hidden'
-    }) : h('div', { style: { width: '66px', height: '66px', borderRadius: '12px', background: 'var(--surface-3)', flex: 'none' } }),
-    h('div', { style: { minWidth: 0 } },
-      h('div.row', { style: { gap: '8px' } }, posPill(p.pos),
-        h('h2', { style: { fontSize: '22px', letterSpacing: '-.02em' } }, p.name),
-        injuryTag(p.injury, p)),
-      h('div.tiny.sec', { style: { marginTop: '2px' } },
-        [p.team || 'Free agent', p.age ? fmt(p.age, 1) + ' years old' : null,
-        p.exp !== null && p.exp !== undefined ? (p.exp === 0 ? 'rookie' : p.exp + ' yrs exp') : null,
-        p.college || null,
-        p.draft ? `${p.draft.year} round ${p.draft.round}, pick ${p.draft.pick}` : null].filter(Boolean).join(' · ')),
-      h('div.tiny.muted', { style: { marginTop: '3px' } },
-        owner ? `Rostered by ${owner.name}` + (owner.taxi.has(p.id) ? ' (taxi squad)' : owner.ir.has(p.id) ? ' (injured reserve)' : owner.starterIds.has(p.id) ? ' (projected starter)' : ' (bench)') : 'Not on any roster in this league'))));
-  const heroSlot = isSimple() ? h('div.pcxhero', tradingCardStage(p, owner)) : null;
-  wrap.appendChild(heroSlot || hdr);
+  const role = !owner ? null : owner.taxi.has(p.id) ? 'taxi squad' : owner.ir.has(p.id) ? 'injured reserve' : owner.starterIds.has(p.id) ? 'starter' : 'bench', c = clubDark(p);
+  const bio = [p.exp > 0 ? ord(p.exp + 1) + ' season' : null, p.college || null, draftLine(p)].filter(Boolean).join(' · ');
+  out.appendChild(el('section.p-hero.p-one.p-player', { style: { '--t': c, '--ti': '#fff' } }, cutout(p),
+    el('div.p-h-txt', el('button.p-back', { type: 'button', onclick: () => goView(PlayerUI.back || 'players') }, '← ' + backLabel),
+      el('h1', p.name), el('p', manLine(p), p.injury ? el('b.p-hinj', p.injury) : null), el('small', bio)),
+    el('div.p-h-act', owner ? el('button.p-tb', { type: 'button', onclick: () => toTeam(owner) }, mark(owner), el('span', owner.name + ', ' + role)) : el('b', 'Free agent'))));
+  out.appendChild(factGrid('section.p-facts', manFacts(p).concat(isDynasty() ? [[fmt(p.fppg || 0, 1), 'a week in 2-3 years', null], [p.rv ? kfmt(Math.round(p.rv)) : '–', 'worth this season only', null]] : [[p.dvDyn ? kfmt(Math.round(p.dvDyn)) : '–', 'worth in dynasty', null]]).slice(0, 6)));
+  out.appendChild(wrap);
 
   // ---- what the market is saying about him ----
   const sgp = signalMap()[p.id], tlp = timelineMap()[p.id];
@@ -239,30 +142,6 @@ function viewPlayer() {
           sgp.reasons.join('. ') + '.' + (sgp.games ? ` (${sgp.games} game${sgp.games > 1 ? 's' : ''} played)` : '')) : null,
         tlp ? line({ k: tlp.kind, label: TL_LABEL[tlp.kind] }, timelineWhy(tlp)) : null)));
   }
-
-  // ---- headline numbers ----
-  const trendPct = p.trend30 && (p.dv - p.trend30) > 0 ? p.trend30 / (p.dv - p.trend30) : 0;
-  const kpis = h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(146px,100%),1fr))' } },
-    kpi(isDynasty() ? 'Dynasty value' : 'Redraft value', kfmt(Math.round(p.dv || 0)), p.rank ? 'overall #' + p.rank : 'unranked',
-      `<div class="k">FantasyCalc ${valueWord()} value</div>Priced for this league's exact format: ${S.cfg.superflex ? 'superflex' : '1QB'}, ${S.cfg.numTeams}-team, ${S.cfg.ppr === 1 ? 'PPR' : S.cfg.ppr === 0.5 ? 'half-PPR' : 'standard'}.`),
-    kpi('Position rank', (p.pos || '') + (p.posRank || (myIdx >= 0 ? myIdx + 1 : '—')), p.tier ? 'tier ' + p.tier : 'of ' + posPeers.length + ' ranked'),
-    kpi('30-day trend', p.trend30 ? sgn(p.trend30, 0) : 'flat', p.trend30 ? sgn(trendPct * 100, 1) + '%' : 'no movement'),
-    kpi('Projected', fmt(p.ppg || 0, 1), p.wk ? 'pts / week remaining' : 'pts / week now',
-      p.wk
-        ? `<div class="k">Sleeper weekly projections</div>Average over the weeks still to play, byes excluded. Each week's projected stat line is scored with this league's own settings, so custom scoring is respected.` + (p.inj && INJ.enabled() ? '<br>Weeks he is expected to miss count as zero, so this is lower than his healthy rate.' : '')
-        : `<div class="k">Estimated</div>Sleeper publishes no weekly projection for this player, so this comes from the redraft value's positional rank adjusted for league scoring.` + (p.injury ? '<br>Discounted for the <b>' + p.injury + '</b> tag' + (p.inj && INJ.enabled() && p.inj.kind === 'long' ? ', zero until ' + (p.inj.season ? 'next season' : p.inj.label.toLowerCase()) + '.' : '.') : '')),
-    dynOnly(kpi('Projected 2–3 yrs', fmt(p.fppg || 0, 1), 'pts / week',
-      `<div class="k">Future outlook</div>Dynasty-value rank run through the same curve, then aged with a ${p.pos}-specific decline profile.`)),
-    // in a redraft league the dynasty price is the interesting comparison, not
-    // the other way round: it says how much of his market is the years ahead
-    isDynasty()
-      ? kpi('Redraft value', kfmt(Math.round(p.rv || 0)), p.rv && p.dvDyn ? (p.rv > p.dvDyn ? 'win-now premium' : 'dynasty premium') : '—',
-        '<div class="k">Redraft vs dynasty</div>A player worth more in redraft than dynasty is being paid for production now; the reverse means the market is paying for the years ahead.')
-      : kpi('Dynasty market', kfmt(Math.round(p.dvDyn || 0)), p.rv && p.dvDyn ? (p.dvDyn > p.rv ? 'priced for the future' : 'priced for now') : '—',
-        '<div class="k">What he is worth elsewhere</div>This league does not pay for it, but the dynasty market does. A player worth far more in dynasty than redraft is young, and in this league that premium buys you nothing.')
-  );
-  // Default view: the headline numbers sit beside the card instead of under it
-  (heroSlot || wrap).appendChild(kpis);
 
   const injCard = injuryCard(p);
   if (injCard) wrap.appendChild(injCard);
@@ -344,18 +223,7 @@ function viewPlayer() {
 
   // ---- comparables ----
   const lo = Math.max(0, myIdx - 4), peers = posPeers.slice(lo, lo + 9);
-  wrap.appendChild(card('Around him at ' + p.pos, 'nearest players by ' + valueWord() + ' value. Click any name',
-    table([
-      { k: 'rk', h: '#', num: true, sortable: false, f: (r) => posPeers.indexOf(r) + 1 },
-      { k: 'name', h: 'Player', sort: r => r.name, f: r => h('div.row', { style: { gap: '6px' } }, pname(r, { style: r.id === p.id ? { fontWeight: '700' } : null }), r.id === p.id ? h('span.tag', 'this player') : null) },
-      { k: 'team', prio: 2, h: 'NFL', f: r => r.team || '—' },
-      { k: 'age', h: 'Age', num: true, f: r => r.age ? fmt(r.age, 1) : '—' },
-      { k: 'dv', h: 'Value', num: true, f: r => h('b.mono', kfmt(Math.round(r.dv || 0))) },
-      { k: 'ppg', h: 'Proj', num: true, f: r => fmt(r.ppg || 0, 1) },
-      isDynasty() ? { k: 'fppg', prio: 2, h: 'Proj \'28', num: true, f: r => fmt(r.fppg || 0, 1) } : null,
-      { k: 'trend30', prio: 2, h: '30d', num: true, f: r => r.trend30 ? deltaTag(r.trend30, 0) : h('span.flat.tiny', '–') },
-      { k: 'own', prio: 2, h: 'Roster', sortable: false, f: r => { const o = ownerOfPlayer(r.id); return o ? h('span.tiny', o.short) : h('span.tiny.muted', 'FA'); } }
-    ], peers, { onRow: r => openPlayer(r.id) })));
-  return wrap;
+  wrap.appendChild(card('Priced around ' + lastName(p.name), 'nearest ' + p.pos + 's by ' + valueWord() + ' value', manTable(peers, { owner: true })));
+  return out;
 }
 

@@ -185,7 +185,7 @@ function viewHistory() {
       { k: 'ppg', prio: 2, h: 'Pts/game', num: true, sort: r => r.ppg, f: r => fmt(r.ppg, 1) },
       { k: 'po', prio: 2, h: 'Playoffs', num: true, sort: r => r.playoffs, f: r => r.playoffs },
       { k: 'fin', prio: 2, h: 'Finals', num: true, sort: r => r.finals, f: r => r.finals },
-      { k: 'titles', h: 'Titles', num: true, sort: r => r.titles, f: r => r.titles ? h('b', '🏆 ' + r.titles) : h('span.muted', '0') }
+      { k: 'titles', h: 'Titles', num: true, sort: r => r.titles, f: r => r.titles ? h('b.cupn', ico('cup'), r.titles) : h('span.muted', '0') }
     ], rows, { sortKey: 'titles', sortDir: -1, rowClass: r => r.oid === myOid ? 'mineline' : '' })));
 
   // ---- head to head ----

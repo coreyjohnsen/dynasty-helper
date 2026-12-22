@@ -1,26 +1,57 @@
 "use strict";
-/* ================= 4. ACTIVE RANKINGS (pure results) ================= */
-function viewStandings() {
-  const teams = S.teams.slice();
-  const wrap = h('div.grid');
-  if (!S.gamesPlayed) {
-    wrap.appendChild(card('Active rankings', null, h('div.empty',
-      h('div', { style: { fontSize: '15px', fontWeight: 600, color: 'var(--text-secondary)' } }, 'No games played yet'),
-      h('div.tiny', { style: { marginTop: '6px' } }, 'This view is pure results: wins, losses and points scored. It fills in from week 1 onward. Until then, Power Rankings has the projections.'))));
-    return wrap;
+/* ================= 4. STANDINGS ================= */
+/** Every finished week of one team: { wk, pts, vs, opp, w } with w null for a tie or a week without an opponent. */
+function weekResults(t) {
+  const out = [];
+  for (let w = 1; w <= S.lastWeek; w++) {
+    const m = S.matchups[w] || [], a = m.find(x => x.roster_id === t.rosterId); if (!a) continue;
+    const b = a.matchup_id ? m.find(x => x.matchup_id === a.matchup_id && x !== a) : null, pts = a.points || 0, vs = b ? b.points || 0 : 0;
+    out.push({ wk: w, pts, vs, opp: b && S.teamById[b.roster_id], w: !b || pts === vs ? null : pts > vs });
   }
+  return out;
+}
+/** Each team as a column as tall as its title chance, its best-known player standing on it. */
+function titleRace() {
+  const over = S.phase === 'offseason', po = S.po && S.po.real ? S.po : null;
+  if (over || !S.sim || !S.sim.by) return null;
+  const L = S.teams.slice().sort((a, b) => oddsOf(b).title - oddsOf(a).title || oddsOf(b).playoff - oddsOf(a).playoff), m = oddsOf(L[0]).title || 1;
+  return el('section.p-race', el('h2', 'Title race', el('small', 'chance of winning it all, from ' + kfmt(S.sim.n || S.simN) + ' simulated seasons')), el('div.p-rc', { style: { '--n': L.length } }, L.map(t => {
+    const o = oddsOf(t), star = stars(t, 1)[0], v = o.title;
+    return el('button' + (t.rosterId === S.myRosterId ? '.p-me' : ''), { type: 'button', title: `${t.name}: ${pct(v, 1)} to win it, ${pct(o.playoff, 0)} to make the playoffs`, style: Object.assign(teamVars(t), { '--h': v / m }), onclick: () => toTeam(t) },
+      star ? cutout(star) : null, el('span.p-col', el('b', pct(v, v > 0 && v < .1 ? 1 : 0))), el('span.p-cn', t.name));
+  })));
+}
+/** Where each team finishes, as a row of bars from first to last. */
+function finishBars(o, cut) {
+  const d = o.seedDist.slice(1), m = Math.max(.01, ...d);
+  return el('span.p-sd', { role: 'img', 'aria-label': 'Most likely finish: ' + ord(d.indexOf(Math.max(...d)) + 1) }, d.map((v, i) => el('i' + (i < cut ? '.p-in' : ''), { title: `${ord(i + 1)}: ${pct(v, 0)}`, style: { '--v': v / m } })));
+}
+function standingsTable() {
+  const T = S.phase === 'offseason' && S.po && S.po.real ? finalPlaces().map(r => r.t) : tableOrder(), sim = S.phase !== 'offseason' && S.sim && S.sim.by, n = sim ? S.sim.playoffTeams : +(S.league.settings || {}).playoff_teams || 6, live = S.gamesPlayed > 0;
+  const left = sim && S.lastWeek < S.regEnd, sos = left ? S.teams.map(t => oddsOf(t).sos || 0) : [], div = (S.league.settings || {}).divisions > 1;
+  return el('section', el('h2', S.phase === 'offseason' && S.po && S.po.real ? 'Final standings' : 'Standings', live ? null : el('small', 'nothing played yet, so this is the projection')), el('div.p-tw', el('table.p-st', el('thead', el('tr', el('th', el('span.sr', 'Place')), el('th.p-nm', { scope: 'col' }, 'Team'), el('th', { scope: 'col' }, 'Record'),
+    S.po && S.po.real ? el('th', { scope: 'col' }, 'Playoffs') : sim ? el('th', { scope: 'col' }, 'Playoffs') : null, live ? el('th', { scope: 'col' }, 'Points') : null, el('th', { scope: 'col', title: 'Projected points a week from the best lineup' }, 'Strength'),
+    left ? el('th', { scope: 'col' }, 'Where they finish') : null, left ? el('th', { scope: 'col', title: 'The dot is this team; further right is harder' }, 'Schedule left') : null)),
+    el('tbody', T.map((t, i) => { const o = sim ? oddsOf(t) : null; return el('tr' + (t.rosterId === S.myRosterId ? '.p-me' : '') + (i === n - 1 && !div && S.phase !== 'offseason' ? '.p-po' : ''), el('td.p-rk', String(i + 1)), el('td.p-nm', el('span.p-tl', teamBtn(t), el('span.p-fs', { 'aria-hidden': 'true' }, stars(t, 4).map(p => face(p))))), el('td', el('b', recordOf(t))),
+      S.po && S.po.real ? el('td', statusTag(t.rosterId)) : sim ? el('td', el('span.p-pb', { style: teamVars(t) }, el('i', { style: { width: o.playoff * 100 + '%' } })), el('b', pct(o.playoff, 0))) : null, live ? el('td', fmt(t.fpts, 0)) : null, el('td', el('b', fmt(t.now, 1))),
+      left ? el('td', finishBars(o, n)) : null, left ? el('td', el('span.p-sos', strip(sos, o.sos || 0))) : null); })))));
+}
+function scoreGrid() {
+  const R = new Map(S.teams.map(t => [t, weekResults(t)])), all = [...R.values()].flat().map(x => x.pts), lo = Math.min(...all), hi = Math.max(...all), wks = []; if (!all.length) return null;
+  for (let w = 1; w <= S.lastWeek; w++) if ([...R.values()].some(l => l.some(x => x.wk === w))) wks.push(w);
+  return el('section', el('h2', 'Every score', el('small', 'filled when they won')), el('div.p-tw', el('table.p-hm', el('thead', el('tr', el('th.p-nm', { scope: 'col' }, 'Team'), wks.map(w => el('th', { scope: 'col' }, 'Wk ' + w)), el('th', { scope: 'col' }, 'Average'))), el('tbody', tableOrder().map(t => {
+    const l = R.get(t); return el('tr' + (t.rosterId === S.myRosterId ? '.p-me' : ''), el('td.p-nm', teamBtn(t)), wks.map(w => { const x = l.find(y => y.wk === w); return x ? el('td' + (x.w ? '.p-w' : ''), { title: x.opp ? `Week ${w}: ${x.w === null ? 'tied' : x.w ? 'beat' : 'lost to'} ${x.opp.name}, ${fmt(x.pts, 1)} to ${fmt(x.vs, 1)}` : `Week ${w}`, style: Object.assign(teamVars(t), { '--v': (x.pts - lo) / (hi - lo || 1) }) }, fmt(x.pts, 0)) : el('td', ''); }),
+      el('td', el('b', l.length ? fmt(mean(l.map(x => x.pts)), 1) : '–')));
+  })))));
+}
+function viewStandings() {
+  const out = h('div.pro'), race = titleRace(), wrap = el('div.p-pad.grid'), teams = S.teams.slice();
+  if (race) out.append(race);
+  out.append(wrap); wrap.append(standingsTable());
+  if (!S.gamesPlayed) return out;
+  const grid = scoreGrid(); if (grid) wrap.append(grid);
   teams.sort((a, b) => (b.wins - a.wins) || (b.fpts - a.fpts));
   const lucky = teams.slice().sort((a, b) => (b.luck || 0) - (a.luck || 0));
-
-  wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
-    kpi('Best record', teams[0].name, `${teams[0].wins}-${teams[0].losses}${teams[0].ties ? '-' + teams[0].ties : ''}`),
-    kpi('Most points', teams.slice().sort((a, b) => b.fpts - a.fpts)[0].name, fmt(Math.max(...teams.map(t => t.fpts)), 1) + ' PF'),
-    kpi('Luckiest', lucky[0].name, sgn(lucky[0].luck, 1) + ' wins vs. expected', '<div class="k">Luck</div>Actual wins minus wins expected from an all-play record: how the schedule treated them.'),
-    kpi('Unluckiest', lucky[lucky.length - 1].name, sgn(lucky[lucky.length - 1].luck, 1) + ' wins vs. expected'),
-    S.po && S.po.real && S.po.champion !== null
-      ? kpi('Champion', S.teamById[S.po.champion].name, 'beat ' + (S.teamById[S.po.runnerUp] ? S.teamById[S.po.runnerUp].name : 'the field'))
-      : kpi('Weeks played', String(S.lastWeek), `of ${S.regEnd} regular season`)
-  ));
 
   const cols = [
     { k: 'rk', h: '#', num: true, sortable: false, f: (r, i) => h('b.mono', i + 1) },
@@ -39,49 +70,11 @@ function viewStandings() {
     { k: 'maxPts', prio: 2, keepSimple: true, h: 'Efficiency', num: true, tip: 'Points scored as a share of the best possible lineup each week', sort: r => r.maxPts ? r.fpts / r.maxPts : 0, f: r => r.maxPts ? pct(r.fpts / r.maxPts, 1) : '—' },
     { k: 'spark', prio: 2, h: 'Form', sortable: false, f: r => sparkline(r.weekly.filter(v => v !== null && v > 0).map(v => ({ v })), { w: 74, h: 22 }) }
   ].filter(Boolean);
-  wrap.appendChild(card('Active rankings',
-    'pure results: every number here comes from weeks that are over'
-    + (S.liveWeek ? '. Week ' + S.liveWeek + ' is still being played and is not in these totals; the live column below tracks it separately.' : ''),
-    table(cols, teams, { sortKey: 'wins', sortDir: -1 })));
-
-  /* The week in progress does not belong in a results table, but it is the thing
-     everyone actually wants to look at, so it gets its own. */
-  if (S.liveWeek) {
-    const live = S.teams.map(t => {
-      const l = liveRoster(t, S.liveWeek);
-      const g = (schedule()[S.liveWeek - 1] || []).find(x => x.includes(t.rosterId));
-      const oppId = g ? (g[0] === t.rosterId ? g[1] : g[0]) : null;
-      return { t, l, opp: oppId ? S.teamById[oppId] : null, oppL: oppId ? liveRoster(S.teamById[oppId], S.liveWeek) : null };
-    }).filter(r => S.liveWeek <= S.regEnd || r.opp);
-    wrap.appendChild(card(weekName(S.liveWeek) + ' as it stands',
-      'points already scored, with everyone who has not finished counted at their projection',
-      table([
-        { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },
-        { k: 'opp', prio: 2, h: 'Opponent', sortable: false, f: r => r.opp ? h('span.tiny', r.opp.short) : h('span.muted.tiny', 'bye') },
-        { k: 'scored', h: 'Scored', num: true, sort: r => r.l.banked, f: r => h('b.mono', fmt(r.l.banked, 1)) },
-        { k: 'proj', h: 'Still to come', num: true, sort: r => r.l.projected, f: r => h('span.mono.muted', '+' + fmt(r.l.projected, 1)) },
-        { k: 'total', h: 'Live total', num: true, sort: r => r.l.total, f: r => h('b.mono', fmt(r.l.total, 1)) },
-        { k: 'left', prio: 2, h: 'Yet to play', num: true, sort: r => r.l.leftN + r.l.liveN, f: r => h('span.mono', (r.l.leftN + r.l.liveN) + ' of ' + r.l.rows.length) },
-        {
-          k: 'lead', h: 'Margin', num: true, sort: r => r.oppL ? r.l.total - r.oppL.total : -999,
-          f: r => r.oppL ? deltaTag(r.l.total - r.oppL.total, 1) : h('span.muted', '—')
-        }
-      ], live, { sortKey: 'total', sortDir: -1 }),
-      h('button.btn.sm', { onclick: () => { S.view = 'week'; render(); window.scrollTo(0, 0); } }, 'Open This Week →')));
-  }
-
-  wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(330px,100%),1fr))' } },
-    card('Schedule luck', 'actual wins minus all-play expected wins',
-      divBar(lucky.map(t => ({ label: t.name, v: t.luck, vl: sgn(t.luck, 1) + ' W', tip: `<div class="k">${esc(t.name)}</div>Actual <b>${t.wins + 0.5 * t.ties}</b> wins<br>Expected <b>${fmt(t.expWins, 1)}</b> from all-play<br>All-play record <b>${t.apW}-${t.apL}</b>` })), { dec: 1 })),
-    card('Points for', null,
-      barList(teams.slice().sort((a, b) => b.fpts - a.fpts).map(t => ({
-        label: t.name, v: t.fpts, vl: fmt(t.fpts, 0),
-        tip: `<div class="k">${esc(t.name)}</div>PF <b>${fmt(t.fpts, 1)}</b> · PA <b>${fmt(t.fptsAgainst, 1)}</b><br>PPG <b>${fmt(t.avgPts, 1)}</b> ± ${fmt(t.ptsSd, 1)}`
-      })), { labelW: '150px', dec: 0 }))
-  ));
-  return wrap;
+  wrap.appendChild(card('Luck and form', 'every number here comes from weeks that are over', table(cols, teams, { sortKey: 'wins', sortDir: -1 })));
+  wrap.appendChild(card('Schedule luck', 'wins above or below what playing everyone every week would have given',
+    divBar(lucky.map(t => ({ label: t.name, v: t.luck, vl: sgn(t.luck, 1), tip: `<div class="k">${esc(t.name)}</div>Actual <b>${t.wins + 0.5 * t.ties}</b> wins<br>Expected <b>${fmt(t.expWins, 1)}</b> from all-play<br>All-play record <b>${t.apW}-${t.apL}</b>` })), { dec: 1, labelW: '170px' })));
+  return out;
 }
-
 
 /** In the what-if, the roster page shows the roster as it would be — and this
  *  says, in one place, what is different from the real one: who arrived, who

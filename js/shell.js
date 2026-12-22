@@ -3,6 +3,8 @@
 /* Line icons, one 24×24 grid, drawn as strokes so they take the colour of
    whatever they sit in. Inline rather than fetched: the app is one file. */
 const ICON = {
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  cup: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v3M8 20h8M9.500 17h5l.5 3h-6z"/>',
   home: '<path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.5 9.8V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.8"/><path d="M10 20v-5.5h4V20"/>',
   week: '<path d="M3 12h4l2.6-7 4.8 14 2.6-7H21"/>',
   roster: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.4-3.3 2.9-5.2 6.2-5.2s5.8 1.9 6.2 5.2"/><circle cx="17.3" cy="9" r="2.5"/><path d="M17.6 14.3c2.2.2 3.8 1.7 4.1 4.2"/>',
@@ -43,96 +45,79 @@ function ghLink() {
 function ico(name) {
   return h('span.ic', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[name] || '') + '</svg>' });
 }
-/* the football from the favicon, for the brand mark */
-const MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-32 32 32)"><ellipse cx="32" cy="32" rx="19" ry="12" fill="#fff"/><path d="M14 32h36" style="stroke:var(--brand)" stroke-width="1.6" opacity=".5"/><path d="M24 32h16" style="stroke:var(--brand)" stroke-width="2.6" stroke-linecap="round"/><path d="M27 28.4v7.2M31 28.4v7.2M35 28.4v7.2" style="stroke:var(--brand)" stroke-width="2.3" stroke-linecap="round"/></g></svg>';
+/* the mark: a football drawn as five bars of a chart */
+const MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="flball"><path d="M2 32C14 10 50 10 62 32C50 54 14 54 2 32Z"/></clipPath></defs><g clip-path="url(#flball)" fill="currentColor"><path d="M0 0h11v64H0zM14 0h10v64H14zM27 0h10v24H27zM27 40h10v24H27zM40 0h10v64H40zM53 0h11v64H53z"/></g><path d="M27 29h10v6H27z" fill="currentColor"/></svg>';
 
-/* Every page. The ones with a `parent` share a menu entry with it and are reached from the tabs at the top of the page,
-   so the menu stays at twelve; each still has its own address, and links made before the pages were grouped still open. */
-const VIEWS = [
-  { k: 'home', ic: 'home', label: 'Home', grp: 'Overview' },
-  { k: 'week', ic: 'week', label: 'This Week', grp: 'Overview' },
-  { k: 'lineup', ic: 'lineup', label: 'Start / Sit', grp: 'Overview' },
-  { k: 'myleagues', ic: 'leagues', label: 'My Leagues', grp: 'Overview' },
-  { k: 'roster', ic: 'roster', label: 'Rosters', grp: 'Teams' },
-  { k: 'players', ic: 'players', label: 'Players', grp: 'Teams' },
-  { k: 'stock', ic: 'stock', label: 'Value History', grp: 'Teams' },
-  { k: 'trade', ic: 'trade', label: 'Trade Calculator', grp: 'Trading', tab: 'Calculator' },
-  { k: 'hypo', ic: 'flask', label: 'Hypothetical', grp: 'Trading', parent: 'trade' },
-  { k: 'trades', ic: 'trades', label: 'Trade History', grp: 'Trading', parent: 'trade' },
-  { k: 'finder', ic: 'finder', label: 'Trade Finder', grp: 'Trading', tab: 'Find trades' },
-  { k: 'scout', ic: 'scout', label: 'GM Scout', grp: 'Trading', parent: 'finder' },
-  { k: 'standings', ic: 'standings', label: 'Standings', grp: 'League', nav: 'Rankings' },
-  { k: 'power', ic: 'power', label: 'Power Rankings', grp: 'League', parent: 'standings' },
-  { k: 'h2h', ic: 'h2h', label: 'Head to Head', grp: 'League', parent: 'standings' },
-  { k: 'history', ic: 'history', label: 'League History', grp: 'League', parent: 'standings' },
-  { k: 'sim', ic: 'sim', label: 'Simulator', grp: 'League' },
-  { k: 'draft', ic: 'draft', label: 'Draft Board', grp: 'League' }
+/* Every page, in five sections. The first page of a section is where its name in the bar leads; the others are the tabs
+   under it. Each has its own address, and links made before the pages were grouped still open. */
+const SECTIONS = [
+  { k: 'home', label: 'Week' }, { k: 'roster', label: 'Teams' }, { k: 'players', label: 'Players' }, { k: 'trade', label: 'Trade' }, { k: 'standings', label: 'League' }
 ];
-const NAV = VIEWS.filter(v => !v.parent);
+const VIEWS = [
+  { k: 'home', sec: 'home', label: 'Your Week', tab: 'Your week' },
+  { k: 'week', sec: 'home', label: 'All Games', tab: 'All games' },
+  { k: 'lineup', sec: 'home', label: 'Start / Sit', tab: 'Start / Sit' },
+  { k: 'roster', sec: 'roster', label: 'Rosters', tab: 'Rosters' },
+  { k: 'h2h', sec: 'roster', label: 'Compare Teams', tab: 'Compare' },
+  { k: 'scout', sec: 'roster', label: 'Team Needs', tab: 'Team needs' },
+  { k: 'players', sec: 'players', label: 'Players', tab: 'Rankings' },
+  { k: 'stock', sec: 'players', label: 'Value History', tab: 'Value history' },
+  { k: 'trade', sec: 'trade', label: 'Build a Trade', tab: 'Build' },
+  { k: 'finder', sec: 'trade', label: 'Find Trades', tab: 'Find trades' },
+  { k: 'hypo', sec: 'trade', label: 'What If', tab: 'What if' },
+  { k: 'trades', sec: 'trade', label: 'Past Trades', tab: 'Past trades' },
+  { k: 'standings', sec: 'standings', label: 'Standings', tab: 'Standings' },
+  { k: 'power', sec: 'standings', label: 'Power Rankings', tab: 'Power rankings' },
+  { k: 'sim', sec: 'standings', label: 'Simulator', tab: 'Simulator' },
+  { k: 'draft', sec: 'standings', label: 'Draft Board', tab: 'Draft' },
+  { k: 'history', sec: 'standings', label: 'League History', tab: 'History' },
+  { k: 'myleagues', sec: 'standings', label: 'My Leagues', tab: 'My leagues' }
+];
+/* pages that draw their own full-width top instead of a title */
+const BLEED = ['home', 'roster', 'players', 'trade', 'standings', 'player', 'h2h'];
 const PAGE_KEYS = VIEWS.map(v => v.k).concat('player');
-/** The menu entry a page belongs to. A player's own page sits under Players. */
-function navOf(k) { const v = VIEWS.find(x => x.k === k); return k === 'player' ? 'players' : v ? v.parent || v.k : null; }
-/** The tabs across the top of a page that shares its menu entry with others. */
+/** The section a page belongs to. A player's own page sits under Players. */
+function navOf(k) { const v = VIEWS.find(x => x.k === k); return k === 'player' ? 'players' : v ? v.sec : null; }
+/** The pages inside the current section. */
 function subNav(k) {
-  const root = navOf(k), kin = VIEWS.filter(v => v.k === root || v.parent === root);
-  if (kin.length < 2) return null;
-  return h('nav.subnav', { 'aria-label': 'Pages in this section' }, kin.map(v =>
-    h('button' + (v.k === k ? '.on' : ''), { 'aria-current': v.k === k ? 'page' : null, onclick: () => go(v.k) }, v.tab || v.label,
-      v.k === 'hypo' && HYP.on ? h('span.navdot', { title: hypCount() + ' hypothetical change' + (hypCount() === 1 ? '' : 's') + ' in effect' }, hypCount()) : null)));
+  return h('div.subbar', h('nav.subnav', { 'aria-label': 'Pages in this section' }, VIEWS.filter(v => v.sec === navOf(k)).map(v =>
+    h('button' + (v.k === k ? '.on' : ''), { 'aria-current': v.k === k ? 'page' : null, title: blurbFor(v.k), onclick: () => go(v.k) }, v.tab,
+      v.k === 'hypo' && HYP.on ? h('span.navdot', { title: hypCount() + ' change' + (hypCount() === 1 ? '' : 's') + ' in effect' }, hypCount()) : null))));
 }
 function setTheme(t) {
   if (t === 'system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
   LS.set('theme', t);
-  updateThemeColor();
+  applyLook(); updateThemeColor();
 }
-/** oklch → #rrggbb, for the browser's own chrome, which cannot be handed an oklch() colour. */
-function oklchToHex(L, C, hDeg) {
-  const h = hDeg * Math.PI / 180, a = C * Math.cos(h), b = C * Math.sin(h);
-  const l_ = L + 0.3963377774 * a + 0.2158037573 * b, m_ = L - 0.1055613458 * a - 0.0638541728 * b, s_ = L - 0.0894841775 * a - 1.2914855480 * b;
-  const l = l_ ** 3, m = m_ ** 3, s = s_ ** 3;
-  const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
-  return '#' + lin.map(v => { v = Math.min(1, Math.max(0, v)); v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; return Math.round(v * 255).toString(16).padStart(2, '0'); }).join('');
-}
-/** Keep the browser's address-bar / status-bar colour the same as the page behind it. */
+/** Keep the browser's address-bar / status-bar colour the same as the bar across the top of the app. */
 function updateThemeColor() {
   if (typeof document === 'undefined') return;
   try {
-    const t = LS.get('theme', 'system');
-    const dark = t === 'dark' || (t !== 'light' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
-    let color = '#f2f3f8';                                    // the light page background never changes
-    if (dark) {
-      const cs = getComputedStyle(document.documentElement);
-      const hue = parseFloat(cs.getPropertyValue('--hue')), sat = parseFloat(cs.getPropertyValue('--cs'));
-      color = isFinite(hue) && isFinite(sat) && typeof CSS !== 'undefined' && CSS.supports && CSS.supports('color', 'oklch(50% .1 200)')
-        ? oklchToHex(0.145, 0.014 * sat, hue) : '#0a0d17';   // same numbers as --plane in the stylesheet
-    }
+    // the browser's own chrome cannot be handed an color-mix() colour, so a canvas turns whatever the stylesheet says into plain rgb
+    const probe = h('i', { style: { color: 'var(--bar)', display: 'none' } }); document.body.appendChild(probe);
+    const cx = document.createElement('canvas').getContext('2d'); cx.fillStyle = getComputedStyle(probe).color; probe.remove(); cx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = cx.getImageData(0, 0, 1, 1).data;
     let m = document.querySelector('meta[name="theme-color"]:not([media])');
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.insertBefore(m, document.head.firstChild); }
-    m.content = color;
+    m.content = `rgb(${r}, ${g}, ${b})`;
   } catch (e) { /* the media-matched fallbacks stay */ }
 }
-if (typeof matchMedia === 'function') { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => updateThemeColor()); } catch (e) { } }
+if (typeof matchMedia === 'function') { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyLook(); updateThemeColor(); if (S.league) render(); }); } catch (e) { } }
 function currentTheme() { return LS.get('theme', 'system'); }
-/* Accent colour: one hue drives every brand token (see "accent themes" in the
-   stylesheet). The hexes are only the swatches' faces. */
+/* The site's own colour: your team's unless one is picked. It fills the main button and marks your team in every list.
+   The keys are the ones earlier versions saved, so 'indigo' is the default. */
 const ACCENTS = [
-  { k: 'indigo', label: 'Indigo', a: '#4f6bf2', b: '#8a5cf6' },
-  { k: 'blue', label: 'Ocean', a: '#2b6ae8', b: '#3d9be9' },
-  { k: 'teal', label: 'Lagoon', a: '#0a8fb0', b: '#1fb6a6' },
-  { k: 'green', label: 'Emerald', a: '#0f9d63', b: '#37b86a' },
-  { k: 'orange', label: 'Sunset', a: '#d9560a', b: '#ef8a1e' },
-  { k: 'rose', label: 'Rose', a: '#d81f4d', b: '#e5498f' },
-  { k: 'graphite', label: 'Graphite', a: '#3b4254', b: '#6a7186' }
+  { k: 'indigo', label: 'Your team', a: null },
+  { k: 'blue', label: 'Blue', a: '#1f5fae' },
+  { k: 'teal', label: 'Teal', a: '#0b7e86' },
+  { k: 'green', label: 'Green', a: '#14724a' },
+  { k: 'orange', label: 'Orange', a: '#d9591f' },
+  { k: 'rose', label: 'Red', a: '#b3202c' },
+  { k: 'graphite', label: 'Grey', a: '#3b4550' }
 ];
 function currentAccent() { const a = LS.get('accent', 'indigo'); return ACCENTS.some(x => x.k === a) ? a : 'indigo'; }
-function setAccent(k) {
-  if (!ACCENTS.some(x => x.k === k)) k = 'indigo';
-  if (k === 'indigo') document.documentElement.removeAttribute('data-accent');
-  else document.documentElement.setAttribute('data-accent', k);
-  LS.set('accent', k);
-  updateThemeColor();
-}
+function setAccent(k) { LS.set('accent', ACCENTS.some(x => x.k === k) ? k : 'indigo'); applyLook(); }
 
 /* One menu for everything that changes how the app looks rather than what it
    says. It survives a render so a click inside it does not close it, and one
@@ -147,17 +132,18 @@ function settingsMenu() {
       if (e.target.closest && e.target.closest('.menuwrap')) return;
       settingsOpen = false; render();
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (settingsOpen || moreOpen)) { settingsOpen = false; moreOpen = false; render(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && settingsOpen) { settingsOpen = false; render(); } });
   }
   const group = (label, control, note) => h('div',
     h('div.mlbl', label), control, note ? h('div.mnote', note) : null);
   const panel = h('div.menupanel',
+    designGroup(group),
     group('View',
       segmented([{ k: 'simple', label: 'Default' }, { k: 'full', label: 'Detailed' }], S.ui,
         m => { setUiMode(m); render(); }),
       S.ui === 'simple'
-        ? 'Cards, photos and the numbers that matter.'
-        : 'Every table, column and chart, packed closer together, without the pictures.'),
+        ? 'The numbers that matter.'
+        : 'Adds more columns, tables and charts to every page.'),
     group('Theme',
       segmented([{ k: 'system', label: 'Auto' }, { k: 'light', label: 'Light' }, { k: 'dark', label: 'Dark' }],
         currentTheme(), t => { setTheme(t); render(); })),
@@ -167,14 +153,14 @@ function settingsMenu() {
       useUsernames()
         ? 'Sleeper handles, everywhere. Team names show underneath.'
         : 'Team names, everywhere. Usernames show underneath.'),
-    group('Accent colour',
-      h('div.swatches', { role: 'radiogroup', 'aria-label': 'Accent colour' }, ACCENTS.map(a =>
+    group('Colour',
+      h('div.swatches', { role: 'radiogroup', 'aria-label': 'Colour' }, ACCENTS.map(a =>
         h('button.swatch' + (currentAccent() === a.k ? '.on' : ''), {
           title: a.label, 'aria-label': a.label, role: 'radio', 'aria-checked': currentAccent() === a.k ? 'true' : 'false',
-          style: { background: `linear-gradient(135deg,${a.a},${a.b})` },
+          style: { background: a.a || (S.league && S.teamById[S.myRosterId] ? teamKit(S.teamById[S.myRosterId])[0] : '#1f5fae') },
           onclick: () => { setAccent(a.k); render(); }
         }))),
-      (ACCENTS.find(a => a.k === currentAccent()) || ACCENTS[0]).label + ': the colour of buttons, links, the sidebar and the home banner.'),
+      (ACCENTS.find(a => a.k === currentAccent()) || ACCENTS[0]).label + (currentAccent() === 'indigo' ? '\'s colour marks your rows and the main buttons.' : ' marks your rows and the main buttons.')),
     S.league && S.teams && S.teams.length ? group('Your team',
       h('select', { 'aria-label': 'Your team', onchange: e => { setMyTeam(+e.target.value); settingsOpen = false; render(); } },
         S.teams.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => h('option', { value: t.rosterId, selected: t.rosterId === S.myRosterId }, t.name + (t.owner && t.owner !== t.name ? ' · ' + t.owner : '')))),
@@ -193,15 +179,6 @@ function settingsMenu() {
       + (isDynasty()
         ? 'Players are priced at dynasty value; future projections, ageing and pick capital are all in play.'
         : 'Players are priced at redraft value. No future projections, no ageing, no pick capital. Nothing carries to next year.')) : null,
-    S.ui === 'simple' ? group('Player tiers',
-      segmented([{ k: 'animated', label: 'Animated' }, { k: 'static', label: 'Static' }, { k: 'off', label: 'Off' }], medalMode(),
-        m => { setMedalMode(m); render(); }),
-      MEDALS.map((m, i) => m.label + ' ' + (i ? MEDALS[i - 1].upTo + 1 : 1) + '–' + m.upTo).join(' · ')
-      + ' overall by value. Anyone lower has no tier. Animation stops if your device asks for reduced motion.') : null,
-    S.ui === 'simple' ? group('Hover cards',
-      segmented([{ k: true, label: 'On' }, { k: false, label: 'Off' }], LS.get('hovercards', true) !== false,
-        v => { LS.set('hovercards', v); hideCardPop(); render(); }),
-      'Rest on a player\'s name and his card floats up beside it. Mouse only.') : null,
     S.league ? group('Injury return dates',
       segmented([{ k: true, label: 'On' }, { k: false, label: 'Off' }], INJ.enabled(), v => { setInjuryEstimates(v); render(); }),
       injFeedLine()) : null,
@@ -218,16 +195,13 @@ function settingsMenu() {
     settingsOpen ? panel : null);
 }
 
-let moreOpen = false;
 let _lastView = null;
 let _lastTracked = null;
-const NAV_ORDER = ['Overview', 'Teams', 'Trading', 'League'];
-/* the five places most visits start from, plus "More" — what the phone tab bar shows */
-const TAB_VIEWS = ['home', 'week', 'roster', 'players', 'trade'];
-function go(view) { S.view = view; moreOpen = false; render(); window.scrollTo(0, 0); }
+function go(view) { S.view = view; render(); window.scrollTo(0, 0); }
 
 function render() {
-  hideCardPop();
+  if (_lastView !== S.view) shutMan();
+  applyLook();
   const leaveY = window.scrollY || 0, focusAt = focusMark();
   // Redrawing the page you are already on (opening a row, a filter, "show more") should leave you where you were: on a phone
   // the browser drops the scroll to the top the moment the page is emptied. A change of page, or a deliberate scrollTo(0, 0) after the
@@ -244,37 +218,20 @@ function render() {
   }
   document.title = pageTitle();
   if (!S.league) { shareForget(); return app.appendChild(splash()); }
-  let lastGrp = null;
-  const navItems = [];
   const here = navOf(S.view);
-  NAV.forEach(v => {
-    if (v.grp !== lastGrp) { lastGrp = v.grp; navItems.push(h('div.navgroup', v.grp)); }
-    navItems.push(h('button.navbtn' + (here === v.k ? '.on' : ''), { title: blurbFor(v.k), 'aria-current': here === v.k ? 'page' : null, onclick: () => go(v.k) }, ico(v.ic), v.nav || v.label,
-      v.k === 'trade' && HYP.on ? h('span.navdot', { title: hypCount() + ' hypothetical change' + (hypCount() === 1 ? '' : 's') + ' in effect' }, hypCount()) : null));
-  });
-  const side = h('div.side',
-    h('div.brand', h('div.mark', { html: MARK_SVG }), h('div', h('b', 'Fantasy Lab'), h('small', isDynasty() ? 'Dynasty' : 'Redraft'))),
-    navItems,
-    h('div.spacer'),
-    h('div.foot',
-      h('div', { title: 'Values from ' + valueSourceName() + ', read ' + whenWord(S.valuesAt) }, 'Values ' + whenWord(S.valuesAt) + ' · ' + (usingBlend() ? 'FC + DP' : 'FantasyCalc')),
-      h('div', { title: 'League read from Sleeper ' + whenWord(S.loadedAt) }, 'League ' + whenWord(S.loadedAt) + ' · Sleeper'),
-      ghLink())
-  );
+  const secs = (cls) => SECTIONS.map(x => h('button' + cls, { 'aria-current': here === x.k ? (S.view === x.k ? 'page' : 'true') : null, onclick: () => { if (x.k === 'roster' && S.myRosterId) RosterUI.team = S.myRosterId; go(x.k); } }, x.label));
   const cfg = S.cfg;
-  const fmtStr = `${cfg.superflex ? 'Superflex' : '1QB'} · ${cfg.actualTeams}-team · ${cfg.ppr === 1 ? 'PPR' : cfg.ppr === 0.5 ? 'Half-PPR' : 'Standard'}`;
-  const top = h('div.topbar',
-    h('div', h('div.lg', S.league.name), h('div.sub', fmtStr + ' · ' + S.season + ' · '
-      + phaseLine())),
-    h('div.grow'),
-    navigator.onLine === false ? h('span.live.idle', { title: 'No connection: showing the league as this browser last saw it' }, h('i'), 'Offline') : null,
-    demoOn() ? h('span.tag.demotag', { title: 'Invented managers and results, real players at today\'s prices' }, 'Demo league') : null,
-    statusPill(),
-    shareMenu(),
-    settingsMenu()
-  );
+  const fmtStr = `${cfg.superflex ? 'Superflex' : '1QB'} · ${cfg.actualTeams} teams · ${cfg.ppr === 1 ? 'PPR' : cfg.ppr === 0.5 ? 'Half-PPR' : 'Standard'}`;
+  const top = h('header.topbar',
+    h('button.brand', { type: 'button', title: S.league.name + ' · ' + fmtStr + ' · ' + S.season, onclick: () => go('home') },
+      h('span.mark', { html: MARK_SVG }), h('span', h('b', S.league.name), h('small', phaseLine() + ' · ' + S.season))),
+    h('nav.topnav', { 'aria-label': 'Sections' }, secs('')),
+    h('div.tools',
+      navigator.onLine === false ? h('span.live.idle', { title: 'No connection: showing the league as this browser last saw it' }, h('i'), 'Offline') : null,
+      demoOn() ? h('span.tag.demotag', { title: 'Invented managers and results, real players at today\'s prices' }, 'Demo') : null,
+      statusPill(), shareMenu(), settingsMenu()));
   const entering = _lastView !== S.view; _lastView = S.view;
-  const content = h('div.content' + (entering ? '.enter' : ''));
+  const content = h('main.content' + (BLEED.includes(S.view) ? '.bleed' : '') + (entering ? '.enter' : ''));
   const V = {
     home: viewHome, week: viewWeek, players: viewPlayers, roster: viewRoster, lineup: viewLineup, trade: viewTrade, finder: viewFinder, trades: viewTrades,
     h2h: viewH2H, power: viewPower, standings: viewStandings, scout: viewScout, sim: viewSim,
@@ -282,33 +239,17 @@ function render() {
   }[S.view];
   try {
     const pv = VIEWS.find(v => v.k === S.view);
-    if (pv && S.view !== 'home') {
-      content.appendChild(h('div.pagehead', h('div.pic', ico(pv.ic)),
-        h('div', h('h2', pv.label))));
-      const tabs = subNav(S.view);
-      if (tabs) content.appendChild(tabs);
-    }
+    if (pv && !BLEED.includes(S.view)) content.appendChild(h('div.pagehead', h('h2', pv.label)));
     const hbar = hypBanner(S.view);
     if (hbar) content.appendChild(hbar);
     content.appendChild(V());
   }
-  catch (e) { console.error(e); content.appendChild(card('Something broke in this view', null, h('div', h('p.sec', String(e && e.message || e)), h('pre.tiny.muted', { style: { whiteSpace: 'pre-wrap' } }, String(e && e.stack || ''))))); }
-  app.appendChild(h('div.shell', side, h('div.main', top, content)));
-  // phone navigation: the five places visits start from, then everything else in a sheet
-  const inTabs = TAB_VIEWS.includes(here);
-  app.appendChild(h('nav.tabbar', { 'aria-label': 'Pages' },
-    TAB_VIEWS.map(k => { const v = VIEWS.find(x => x.k === k);
-      return h('button.tab' + (here === k && !moreOpen ? '.on' : ''), { onclick: () => go(k), 'aria-label': v.label, 'aria-current': here === k ? 'page' : null }, ico(v.ic), h('span', { week: 'Week', trade: 'Trade' }[k] || v.label)); }),
-    h('button.tab' + (moreOpen || !inTabs ? '.on' : ''), { onclick: () => { moreOpen = !moreOpen; render(); }, 'aria-label': 'More pages', 'aria-expanded': moreOpen ? 'true' : 'false' },
-      ico('more'), h('span', 'More'))));
-  if (moreOpen) {
-    app.appendChild(h('div.sheet-back', { onclick: () => { moreOpen = false; render(); } }));
-    app.appendChild(h('div.sheet', { role: 'dialog', 'aria-label': 'All pages' },
-      h('div.grab'), h('h4', 'All pages'),
-      NAV_ORDER.map(g => [h('div.sg', g), h('div.sgrid', NAV.filter(v => v.grp === g).map(v =>
-        h('button.sitem' + (here === v.k ? '.on' : ''), { onclick: () => go(v.k) }, ico(v.ic), v.nav || v.label)))]),
-      h('div.sheet-foot', ghLink(), h('span.tiny.muted', 'Source on GitHub'))));
-  }
+  catch (e) { console.error(e); content.classList.remove('bleed'); content.appendChild(card('Something broke in this view', null, h('div', h('p.sec', String(e && e.message || e)), h('pre.tiny.muted', { style: { whiteSpace: 'pre-wrap' } }, String(e && e.stack || ''))))); }
+  app.appendChild(h('div.shell', top, subNav(S.view), content,
+    h('footer.foot',
+      h('span', { title: 'Values from ' + valueSourceName() }, 'Values: ' + (usingBlend() ? 'FantasyCalc and DynastyProcess' : 'FantasyCalc') + ', ' + whenWord(S.valuesAt)),
+      h('span', (demoOn() ? 'Demo league, made up' : 'League: Sleeper') + ', ' + whenWord(S.loadedAt)), h('span', fmtStr), ghLink())));
+  app.appendChild(h('nav.tabbar', { 'aria-label': 'Sections' }, secs('.tab')));
   shareSyncUrl(leaveY);
   if (keepY > 0) window.scrollTo(0, keepY);
   focusBack(focusAt);
@@ -469,7 +410,7 @@ function splash() {
 
   box.appendChild(card(null, null, h('div', { style: { display: 'grid', gap: '16px' } },
     h('div', h('h2.sp-title', 'Load your league'),
-      h('div.tiny.muted', 'Public Sleeper data. No sign-in or key needed.')),
+      h('div.tiny.muted', 'Public Sleeper data. No sign-in needed.')),
     h('div', { style: { display: 'grid', gap: '12px' } },
       h('label.fld', 'Sleeper username or league ID', inp),
       h('label.fld', 'Season (only used for username lookup)', seasonSel)),
@@ -477,16 +418,16 @@ function splash() {
     h('div.sp-demo', h('span.tiny.muted', 'No league to hand?'),
       h('button.btn.sm', { type: 'button', onclick: () => { track('demo-opened', 'Demo league opened', true); bootWithProgress(DEMO_ID); } }, ico('flask'), 'Try the demo league')),
     h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '14px', lineHeight: '1.55' } },
-      'The league ID is the long number in your league URL: sleeper.com/leagues/', h('b', '1234567890123456789'), '/team. Your league data stays in this browser. The site only counts anonymous page visits.')
+      'The league ID is the long number in your league URL: sleeper.com/leagues/', h('b', '1234567890123456789'), '/team. Your league data stays in this browser. The site only counts anonymous page visits. ', designLink())
   )));
-  const feats = ['week', 'roster', 'trade', 'power', 'sim', 'draft', 'stock', 'flask'];
-  const featLabel = { week: 'Live scores & win odds', roster: 'Rosters & values', trade: 'Trade calculator', power: 'Power rankings', sim: 'Season simulator', draft: 'Draft board', stock: 'Value charts', flask: 'Hypothetical sandbox' };
+  // five well-known faces, each on a club's colour; one that will not load leaves the colour
+  const faces = [['4984', 'BUF'], ['7564', 'CIN'], ['9509', 'ATL'], ['6794', 'MIN'], ['4034', 'SF']];
   return h('div.splash',
     h('div.sp-art',
-      h('div.sp-logo', h('div.mark', { html: MARK_SVG }), h('b', 'Fantasy Lab')),
-      h('h1', 'Trades, lineups and title odds ', h('span', 'for any Sleeper league.')),
-      h('p', 'See who is winning, what a trade is worth, and how the season plays out across a thousand simulations.'),
-      h('div.sp-feats', feats.map(k => h('span', ico(k), featLabel[k])))),
+      h('div.sp-logo', h('span.mark', { html: MARK_SVG }), h('b', 'Fantasy Lab')),
+      h('h1', 'Win your fantasy league'),
+      h('p', 'Live win odds, trades priced for both sides, and thousands of simulated seasons for any Sleeper league.'),
+      h('div.sp-faces', { 'aria-hidden': 'true' }, faces.map(([id, team]) => el('span', { style: { '--c': clubColor({ team }) } }, cutout({ id, name: '', team }))))),
     h('div.sp-form', box, ghLink()));
 }
 

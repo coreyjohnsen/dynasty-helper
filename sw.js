@@ -27,7 +27,7 @@ self.addEventListener('fetch', (e) => {
   if (!own && !KEEP_REMOTE.some(re => re.test(req.url))) return;
   if (own && /\.(png|jpg|ico)$/.test(url.pathname)) return;   // icons and pictures are not worth the space
   // a link with a hash or a query is the same page; keep one copy of it
-  const key = own && (url.pathname === '/' || url.pathname.endsWith('/index.html')) ? new Request(url.origin + url.pathname) : req;
+  const key = own && /(\/|\/index\.html)$/.test(url.pathname) ? new Request(url.origin + url.pathname) : req;
   e.respondWith(fetch(req).then(res => {
     if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) {
       const copy = res.clone();

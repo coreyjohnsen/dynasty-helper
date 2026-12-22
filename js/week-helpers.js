@@ -326,21 +326,6 @@ function pickupTag(x, wk) {
     `<div class="k">Assumed pickup</div>${esc(pickupReason(x.replaced, wk))} leaves this slot empty and nobody on the bench can fill it, so the projection assumes `
     + `<b>${esc(x.player.name)}</b> is picked up from free agency, worth about <b>${fmt(x.faProj, 1)}</b>. ${faProjNote()}`);
 }
-/** One line per assumed pickup, for the top of a matchup. */
-function pickupBanner(teams, wk) {
-  const items = [];
-  teams.forEach(T => weekLineup(T, wk).filter(x => x.fa).forEach(x => items.push({ T, x })));
-  if (!items.length) return null;
-  return h('div.fabanner',
-    h('span.fabanner-ic', ico('plus')),
-    h('div', { style: { minWidth: 0 } },
-      h('b', items.length === 1 ? 'Assumes a free-agent pickup' : 'Assumes ' + items.length + ' free-agent pickups'),
-      items.map(({ T, x }) => h('div.tiny.sec',
-        h('b', T.rosterId === S.myRosterId ? 'You' : T.short), ' pick' + (T.rosterId === S.myRosterId ? '' : 's') + ' up ',
-        pname(x.player, { face: false }), ' (' + x.player.pos + ', about ' + fmt(x.faProj, 1) + ') for ' + pickupReason(x.replaced, wk)
-        + ', with nobody on the bench to fill the slot.')),
-      h('div.tiny.muted', 'Counted in the score and the win probability. ' + faProjNote())));
-}
 /** A short badge saying where a player's game is up to. */
 function liveBadge(p, wk) {
   const v = liveValue(p, wk);

@@ -132,7 +132,7 @@ function shareFollow(e) {
     return;
   }
   const y = e && e.state && e.state.y || 0;
-  settingsOpen = false; shareOpen = false; moreOpen = false;
+  settingsOpen = false; shareOpen = false;
   SHARE.pending = link;
   if (!S.league || String(S.leagueId) !== link.league) { _syncedHash = location.hash; bootWithProgress(link.league); return; }
   _following = link;
@@ -190,9 +190,9 @@ function shareMenu() {
   const note = HYP.on ? 'Hypothetical roster moves are not included. The link opens the real league.'
     : S.view === 'trade' && !(TradeUI.aOut.length || TradeUI.bOut.length) ? 'Add players or picks to a side first and the link will carry the trade.'
     : S.view === 'sim' && !SimUI.res ? 'Run the simulation first and the link will open with it already run.'
-    : 'Opens this ' + label + ' on live data, so numbers may shift slightly.';
+    : 'Opens ' + (spec ? 'this ' + label : 'this page') + ' on live data, so numbers may shift slightly.';
   const panel = h('div.menupanel.sharepanel',
-    h('div.mlbl', 'Share this ' + label),
+    h('div.mlbl', 'Share this page'),
     h('input.sharelink', { readonly: true, value: url, 'aria-label': 'Link', onfocus: e => e.target.select() }),
     h('div.mnote', note),
     h('button.btn.pri', { onclick: () => shareCopy(url, 'Link') }, ico('check'), 'Copy link'),

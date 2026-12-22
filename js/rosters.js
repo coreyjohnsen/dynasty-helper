@@ -1,94 +1,59 @@
 "use strict";
 /* ================= 1. ROSTERS ================= */
 const RosterUI = { team: null, sort: 'dv', group: true };
-/** The roster's best players as an overlapping deck. It holds as many cards as fit across
- *  the width it has — no sideways scrolling on a big screen — but never fewer than ten, so a
- *  small screen gets a deck to swipe along. It re-counts whenever the width changes. */
-function rosterDeck(t) {
-  const all = t.players.filter(p => p && p.pos && p.pos !== 'PICK').sort((a, b) => (b.dv || 0) - (a.dv || 0));
-  if (!all.length) return null;
-  const CARD = 168, MIN = 10;
-  const deck = h('div.pcxdeck', { 'aria-label': t.name + ', best players first' });
-  let shown = -1;
-  const draw = n => {
-    n = Math.min(n, all.length);
-    if (n === shown) return;
-    shown = n; clear(deck);
-    all.slice(0, n).forEach(p => deck.appendChild(tradingCard(p, { w: CARD, back: 'roster' })));
-  };
-  // how many cards fit: the first takes a whole card, every one after it only its visible stride
-  const fit = () => {
-    const cs = getComputedStyle(deck), a = deck.children[0], b = deck.children[1];
-    const usable = deck.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const stride = a && b ? b.offsetLeft - a.offsetLeft : CARD - 88;
-    if (!(usable > 0) || !(stride > 0)) return MIN;
-    return Math.max(MIN, Math.floor((usable - CARD) / stride) + 1);
-  };
-  const settle = () => draw(fit());
-  draw(MIN);
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(settle);
-  if (typeof ResizeObserver === 'function') new ResizeObserver(settle).observe(deck);
-  return deck;
+/** A team's colour across the page with its best players in it. */
+function teamHero(t, line) {
+  const top = stars(t, 7);
+  return el('section.p-hero.p-one', { style: teamVars(t) }, cutGroup(top, '.p-wide'), el('div.p-h-txt', el('h1', t.name), el('p', S.gamesPlayed ? recordOf(t) + (t.window ? ', ' + String(t.window).toLowerCase() : '') : t.window || ''), line ? el('p', line) : null));
+}
+/** Six numbers about a team and its place in the league on each. */
+function teamFacts(t) {
+  const n = S.teams.length, rk = (f, low) => { const v = f(t); return S.teams.filter(x => low ? f(x) < v : f(x) > v).length + 1; }, o = oddsOf(t), race = S.phase !== 'offseason' && o;
+  const f = [[fmt(t.now, 1), 'points a week', rk(x => x.now)], [kfmt(Math.round(t.totalValue)), 'total value', rk(x => x.totalValue)]];
+  if (isDynasty()) f.push([t.age ? fmt(t.age, 1) : '–', 'average age', rk(x => x.age || 99, true)], [kfmt(Math.round(t.pickCapital)), 'in draft picks', rk(x => x.pickCapital)]);
+  else f.push([S.gamesPlayed ? fmt(t.avgPts, 1) : '–', 'points a game so far', S.gamesPlayed ? rk(x => x.avgPts || 0) : null], [S.gamesPlayed && t.luck !== null ? sgn(t.luck, 1) : '–', 'wins from luck', S.gamesPlayed ? rk(x => x.luck || 0) : null]);
+  if (race) f.push([pct(o.playoff, 0), 'make the playoffs', rk(x => oddsOf(x).playoff)], [pct(o.title, o.title > 0 && o.title < .1 ? 1 : 0), 'win the title', rk(x => oddsOf(x).title)]);
+  else if (S.phase === 'offseason') { const st = playoffStatus(t.rosterId); f.push([ord(rankOfRoster(t.rosterId)), 'in the regular season', null], [st && S.po && S.po.real ? st.label : recordOf(t), S.po && S.po.real ? 'how it ended' : 'record', null]); }
+  else f.push([ord(t.powerRank), 'in power', null], [ord(isDynasty() ? t.futureRank : t.valueRank), isDynasty() ? 'in 2-3 years' : 'in value', null]);
+  return el('section.p-facts', f.map(([a, b, c]) => el('div', el('b' + (String(a).length > 6 ? '.p-long' : ''), a), el('span', b), c ? el('i' + (c <= 3 ? '.p-top' : c >= n - 2 ? '.p-low' : ''), ord(c)) : null)));
+}
+/** Every player placed by age and scoring, drawn as their own face. */
+function ageMap(t) {
+  const N0 = isNarrow(), W = 860, H = N0 ? 900 : 460, k = N0 ? 1.75 : 1, P = t.players.filter(p => POS4.includes(p.pos) && p.age && ((p.dv || 0) > 500 || (p.ppg || 0) > 6)).sort((a, b) => (b.dv || 0) - (a.dv || 0)).slice(0, 26);
+  if (P.length < 3) return el('p.p-mut', 'Not enough priced players to draw.');
+  const a0 = Math.min(20.5, ...P.map(p => p.age - .5)), a1 = Math.max(35, ...P.map(p => p.age + 1)), m = Math.max(24, ...P.map(p => (p.ppg || 0) + 2)), px = a => 46 * k + (a - a0) / (a1 - a0) * (W - 80 * k), py = v => H - 40 * k - v / m * (H - 60 * k);
+  const N = P.map(p => ({ p, r: (15 + Math.sqrt((p.dv || 0) / 10000) * 33) * k, x: px(p.age), y: py(p.ppg || 0) }));
+  // push overlapping faces apart, the more valuable one moving less
+  for (let i = 0; i < 160; i++) {
+    N.forEach((u, j) => { for (let q = j + 1; q < N.length; q++) { const v = N[q], dx = v.x - u.x || .1, dy = v.y - u.y || .1, d = Math.hypot(dx, dy), g = u.r + v.r + 1 - d; if (g > 0) { const f = g / d * .5; v.x += dx * f * .8; v.y += dy * f * .5; u.x -= dx * f * .35; u.y -= dy * f * .2; } } });
+    N.forEach(u => { u.x = clamp(u.x, u.r + 28 * k, W - u.r); u.y = clamp(u.y, u.r, H - 30 * k - u.r); });
+  }
+  const X = a => px(a) / W * 100 + '%', Y = v => py(v) / H * 100 + '%', yr = []; for (let y = Math.ceil(a0 / 2) * 2; y < a1; y += 2) yr.push(y);
+  return el('div.p-am', { style: { aspectRatio: W + '/' + H } }, el('span.p-am-z', { style: { left: X(a0), right: 100 - px(27) / W * 100 + '%' } }, isDynasty() ? 'Building years' : 'Under 27'), el('span.p-am-z.p-b', { style: { left: X(27), right: 0 } }, isDynasty() ? 'Win now' : '27 and over'),
+    [5, 10, 15, 20].filter(v => v < m).map(v => el('span.p-am-y', { style: { top: Y(v) } }, String(v))), yr.map(y => el('span.p-am-x', { style: { left: X(y) } }, String(y))),
+    N.map(u => el('button.p-am-p', { type: 'button', style: { left: u.x / W * 100 + '%', top: u.y / H * 100 + '%', width: u.r * 2 / W * 100 + '%' }, title: `${u.p.name}: ${Math.floor(u.p.age)}, ${fmt(u.p.ppg || 0, 1)} a week, worth ${kfmt(Math.round(u.p.dv || 0))}`, onclick: () => openMan(u.p) }, face(u.p), u.r > (k > 1 ? 31 : 24) * k ? el('b', lastName(u.p.name)) : null)));
+}
+function picksGrid(t) {
+  const ys = [...new Set(S.teams.flatMap(x => x.pickAssets.map(p => p.season)))].sort(), rs = [...new Set(S.teams.flatMap(x => x.pickAssets.map(p => p.round)))].sort((a, b) => a - b).slice(0, 5);
+  if (!ys.length) return null;
+  return el('section', el('h2', 'Draft picks'), el('table.p-pk', el('thead', el('tr', el('th', el('span.sr', 'Season')), rs.map(r => el('th', { scope: 'col' }, ord(r))))), el('tbody', ys.map(y => el('tr', el('th', { scope: 'row' }, String(y)), rs.map(r => {
+    const l = t.pickAssets.filter(p => p.season === y && p.round === r), from = l.filter(p => p.origRosterId !== t.rosterId).map(p => (S.teamById[p.origRosterId] || {}).name).filter(Boolean);
+    return el('td' + (l.length ? '' : '.p-no') + (l.length > 1 ? '.p-xx' : ''), { title: l.map(p => p.label).join(', ') || null }, l.length ? el('b', (l.length > 1 ? l.length + '× ' : '') + kfmt(Math.round(sum(l.map(p => p.dv || p.value || 0))))) : 'traded', from.length ? el('small', 'from ' + from.join(', ')) : null);
+  }))))));
 }
 function viewRoster() {
-  const teams = S.teams;
-  if (RosterUI.team === null || !teams.find(t => t.rosterId === RosterUI.team)) RosterUI.team = teams[0].rosterId;
-  const t = S.teamById[RosterUI.team];
-  const wrap = h('div.grid');
-
-  const picker = h('select', { onchange: e => { RosterUI.team = +e.target.value; render(); } },
-    teams.slice().sort((a, b) => a.powerRank - b.powerRank).map(x => h('option', { value: x.rosterId, selected: x.rosterId === t.rosterId }, `${x.name} · ${x.owner}`)));
-
-  const leagueAvgValue = mean(teams.map(x => x.totalValue));
-  wrap.appendChild(h('div.row', { style: { justifyContent: 'space-between' } },
-    h('div.row', h('label.fld', { style: { minWidth: '260px' } }, 'Team', picker)),
-    t.window ? h('span.tag', t.window) : null));
-
-  // Default view: the best players as a deck, as many as fit across the screen; hover one to pull it up
-  if (isSimple()) {
-    const deck = rosterDeck(t);
-    if (deck) {
-      wrap.appendChild(deck);
-      wrap.appendChild(h('div.pcxhint.tiny.muted', 'Swipe along the deck · tap a card to open it'));
-    }
-  }
-
-  wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(148px,100%),1fr))' } },
-    kpi(capitalLabel(), kfmt(Math.round(t.totalValue)), `${ord(t.valueRank)} of ${teams.length} · ${sgn(Math.round((t.totalValue / leagueAvgValue - 1) * 100), 0)}% vs avg`,
-      `<div class="k">Total ${valueWord()} trade value</div>` + (isDynasty()
-        ? `Players <b>${kfmt(Math.round(t.rosterValue))}</b><br>Draft picks <b>${kfmt(Math.round(t.pickCapital))}</b>`
-        : 'Every rostered player at this season\'s market price. A redraft league holds no picks, so this is the whole roster.')),
-    kpi('Power rank', '#' + t.powerRank, `${fmt(t.power, 1)} rating`,
-      `<div class="k">Blend of results so far and projection</div>Projection weight <b>${pct(1 - S.blendW, 0)}</b><br>Results weight <b>${pct(S.blendW, 0)}</b>`),
-    dynOnly(kpi('Future rank', '#' + t.futureRank, `${fmt(t.futurePower, 1)} rating`, `<div class="k">2–3 years out</div>Age-adjusted lineup plus pick capital.`)),
-    kpi('Record', `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}`, t.gp ? `${fmt(t.avgPts, 1)} PPG · ${fmt(t.fpts, 0)} PF` : 'No games played'),
-    kpi('Proj. lineup', fmt(t.now, 1), 'pts / week', `<div class="k">Optimal starting lineup</div>Sum of projected points for the best legal lineup from this roster.`),
-    dynOnly(kpi('Avg age', t.age ? fmt(t.age, 1) : '—', 'value-weighted', `<div class="k">Weighted by dynasty value</div>Older stars pull this up more than deep-bench veterans.`))
-  ));
-
-  // positional profile
-  const posRows = POS4.map(pos => ({ pos, val: t.posValue[pos], rank: t.posValue[pos + 'Rank'], now: t.posNow[pos], nowRank: t.posNow[pos + 'Rank'] }));
-  wrap.appendChild(h('div.grid.split', {},
-    foldOnPhone('ros-pos', card('Positional value', 'rank in league', barList(posRows.map(r => ({
-      label: r.pos + '  ·  ' + ord(r.rank),
-      v: r.val, vl: kfmt(Math.round(r.val)),
-      color: r.rank <= 3 ? 'var(--s1)' : r.rank >= teams.length - 2 ? 'var(--s8)' : 'var(--seq-300)',
-      tip: `<div class="k">${r.pos}</div>${isDynasty() ? 'Dynasty' : 'Redraft'} value <b>${kfmt(Math.round(r.val))}</b>, ${ord(r.rank)} of ${teams.length}<br>Starting output <b>${fmt(r.now, 1)}</b> pts/wk, ${ord(r.nowRank)}`
-    })), { labelW: '86px', max: Math.max(...posRows.map(r => r.val)) }))),
-    foldOnPhone('ros-line', card('Projected starting lineup', fmt(t.now, 1) + ' pts/week', lineupTable(t)))
-  ));
-
-  // what the sandbox has changed on this roster, spelled out
-  const changes = hypRosterChanges(t);
-  if (changes) wrap.appendChild(changes);
-
-  const injRep = injuryReportCard(t);
-  if (injRep) wrap.appendChild(foldOnPhone('ros-inj', injRep));
-
-  // full roster
-  wrap.appendChild(card('Full roster', `${t.players.length} players` + (isDynasty() ? ` · ${t.pickAssets.length} picks` : ''), rosterTable(t),
-    isSimple() ? null : segmented([{ k: true, label: 'By position' }, { k: false, label: 'Flat' }], RosterUI.group, v => { RosterUI.group = v; render(); })));
-  return wrap;
+  const teams = S.teams, mine = S.teamById[S.myRosterId];
+  if (RosterUI.team === null || !S.teamById[RosterUI.team]) RosterUI.team = (mine || teams[0]).rosterId;
+  const t = S.teamById[RosterUI.team], n = teams.length, out = h('div.pro');
+  out.append(teamSwitch('Teams', (mine ? [mine] : []).concat(teams.filter(x => x !== mine).sort((a, b) => a.powerRank - b.powerRank)), t, x => { RosterUI.team = x.rosterId; render(); }), teamHero(t), teamFacts(t));
+  out.append(el('div.p-cols', el('section', el('h2', 'Now or later', el('small', 'points a week by age; a bigger face is worth more')), ageMap(t)), el('aside',
+    el('section', el('h2', 'Against the league', el('small', 'starters, points a week')), POS4.map(pos => el('div.p-ps', el('b', pos), strip(teams.map(x => x.posNow[pos]), t.posNow[pos]), el('span', fmt(t.posNow[pos], 1)), el('i', ord(t.posNow[pos + 'Rank']))))),
+    isDynasty() ? picksGrid(t) : null)));
+  const body = el('div.p-pad.grid'), changes = hypRosterChanges(t), inj = injuryReportCard(t);
+  if (changes) body.append(changes);
+  body.append(el('section', el('h2', 'Roster', el('small', t.players.length + ' players'), isSimple() ? null : el('span.p-right', segmented([{ k: true, label: 'By position' }, { k: false, label: 'All together' }], RosterUI.group, v => { RosterUI.group = v; render(); }))), rosterTable(t)));
+  if (inj) body.append(foldOnPhone('ros-inj', inj));
+  out.append(body); return out;
 }
 /** Projected points a player is expected to miss, ROS regular season, because of injury. */
 function pointsLost(p) {
@@ -120,89 +85,13 @@ function injuryReportCard(t) {
   const out = hurt.filter(r => r.p.inj.kind === 'long' && !r.p.inj.season && r.slot !== 'TAXI').length;
   return card('Injury report', `${hurt.length} on the report` + (out ? ` · ${out} due back` : '') + ' · estimated return weeks and what the lineup loses until then', tbl);
 }
-function lineupTable(t) {
-  return h('div', { style: { display: 'grid', gap: '3px' } }, t.starters.map(s => {
-    const p = s.player;
-    return h('div.lnrow', { class: p ? rowMedal(p) : null },
-      h('span.tag', { style: { textAlign: 'center' } }, SLOT_LABEL[s.slot] || s.slot),
-      p ? h('div.row', { style: { gap: '7px', minWidth: 0 } },
-        isSimple() ? playerFace(p) : posPill(p.pos),
-        pname(p, { face: false, style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: '540' } }),
-        injuryTag(p.injury, p),
-        p.team ? (isSimple() ? teamLogo(p.team) : h('span.tiny.muted', p.team)) : null) : h('span.muted.tiny', 'empty'),
-      h('span.mono.tiny.sec', p ? fmt(p.ppg, 1) : '—'));
-  }));
-}
 function rosterTable(t) {
-  const assets = t.players.map(p => Object.assign({}, p, {
-    _slot: t.taxi.has(p.id) ? 'TAXI' : t.ir.has(p.id) ? 'IR' : t.starterIds.has(p.id) ? 'START' : 'BN',
-    _hyp: HYP.on && S.base && S.base.own[p.id] !== t.rosterId ? 'in' : null
-  })).concat(t.pickAssets.map(p => Object.assign({}, p, {
-    _slot: 'PICK', ppg: null, age: null, trend30: 0,
-    _hyp: HYP.on && S.base && S.base.pickOwn[pickKey(p)] !== t.rosterId ? 'in' : null
-  })));
-  // Players this team has moved on in the what-if are NOT listed here. They used
-  // to be, tagged OUT and sitting in their position group, which counted them in
-  // that group's size and value and made a roster that had changed look as if it
-  // had not. hypRosterChanges() shows what went and what came, above the roster.
-  const cols = [
-    { k: 'pos', h: 'Pos', f: r => posPill(r.pos), sort: r => ['QB', 'RB', 'WR', 'TE', 'K', 'DEF', 'PICK'].indexOf(r.pos) },
-    {
-      k: 'name', h: 'Player', sort: r => r.name, f: r => h('div.row', { style: { gap: '6px' } },
-        pname(r, { style: { fontWeight: r._slot === 'START' ? '640' : '500' } }),
-        r._hyp === 'in' ? h('span.tag', { style: { borderColor: 'var(--good)', color: 'var(--good-text)' } }, 'IN')
-          : r._hyp === 'out' ? h('span.tag', { style: { borderColor: 'var(--critical)', color: 'var(--bad-text)' } }, 'OUT') : null,
-        r._slot === 'START' ? h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, 'ST') : r._slot === 'TAXI' ? h('span.tag', 'TX') : r._slot === 'IR' ? h('span.tag', 'IR') : null,
-        injuryTag(r.injury, r))
-    },
-    { k: 'team', prio: 2, h: 'NFL', f: r => r.team || '—' },
-    { k: 'age', prio: 2, h: 'Age', num: true, f: r => r.age ? fmt(r.age, 1) : '—' },
-    { k: 'dv', h: 'Value', num: true, tip: 'FantasyCalc ' + valueWord() + ' trade value for this league format', f: r => h('b.mono', kfmt(Math.round(r.dv || 0))) },
-    { k: 'posRank', prio: 2, h: 'Pos rk', num: true, f: r => r.posRank ? r.pos + fmt(r.posRank, 0) : '—' },
-    { k: 'ppg', h: 'Proj', num: true, tip: 'Projected points per week in this league\'s scoring', f: r => r.ppg === null || r.ppg === undefined ? '—' : fmt(r.ppg, 1) },
-    isDynasty() ? { k: 'fppg', prio: 2, h: 'Proj \'28', num: true, tip: 'Age-adjusted projection 2–3 seasons out', f: r => r.fppg ? fmt(r.fppg, 1) : '—' } : null,
-    { k: 'trend30', prio: 2, h: '30d', num: true, tip: 'Value change over the last 30 days', f: r => r.trend30 ? deltaTag(r.trend30, 0) : h('span.flat.tiny', '–') },
-    { k: 'share', prio: 2, h: '% of team', num: true, sort: r => (r.dv || 0) / (t.totalValue || 1), f: r => h('div.meter', { style: { justifyContent: 'flex-end' } }, h('div.bar-track', { style: { width: '44px', height: '7px' } }, h('div.bar-fill', { style: { width: clamp((r.dv || 0) / (t.totalValue || 1) * 100 * 3.2, 0, 100) + '%' } })), h('span.tiny.mono.muted', pct((r.dv || 0) / (t.totalValue || 1), 1))) }
-  ];
-  const order = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF', 'PICK', 'NA'];
-  const groups = {}; assets.forEach(a => (groups[a.pos] = groups[a.pos] || []).push(a));
-
-  /* Simple mode swaps the ten-column table for a face and three numbers. Same
-     roster, read at a glance instead of scanned. */
-  if (isSimple()) {
-    const badge = (r) => r._hyp === 'in' ? h('span.tag', { style: { borderColor: 'var(--good)', color: 'var(--good-text)' } }, 'IN')
-      : r._hyp === 'out' ? h('span.tag', { style: { borderColor: 'var(--critical)', color: 'var(--bad-text)' } }, 'OUT')
-        : r._slot === 'START' ? h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, 'Starting')
-          : r._slot === 'TAXI' ? h('span.tag', 'Taxi') : r._slot === 'IR' ? h('span.tag', 'IR') : null;
-    const tile = (r) => r.pos === 'PICK'
-      ? h('div.pcard', h('div.face', { style: { display: 'grid', placeItems: 'center' } }, posPill('PICK')),
-        h('div.meta', h('div.nm', r.name || r.label), h('div.sub', badge(r) || h('span', 'draft pick'))),
-        h('div.val', h('b.mono', kfmt(Math.round(r.dv || 0)))))
-      : h('div.pcard' + (r._hyp === 'in' ? '.hypin' : ''), playerFace(r),
-        h('div.meta', h('div.nm', pname(r, { face: false, style: { fontWeight: r._slot === 'START' ? 650 : 560 } })),
-          h('div.sub', posPill(r.pos), r.team ? teamLogo(r.team) : null,
-            r.age ? h('span', fmt(r.age, 0) + 'y') : null, badge(r), injuryTag(r.injury, r))),
-        h('div.val',
-          h('b.mono', kfmt(Math.round(r.dv || 0))),
-          h('div.tiny.muted', r.ppg === null || r.ppg === undefined ? '—' : fmt(r.ppg, 1) + ' pts/wk')));
-    return h('div.grid', { style: { gap: '18px' } }, order.filter(p => groups[p]).map(pos => {
-      const list = groups[pos].sort((a, b) => (b.dv || 0) - (a.dv || 0));
-      return h('div', { style: { minWidth: 0 } },
-        h('div.row', { style: { marginBottom: '8px', gap: '8px' } }, posPill(pos),
-          h('b.tiny', list.length + (pos === 'PICK' ? ' picks' : ' players')),
-          h('span.tiny.muted', kfmt(Math.round(sum(list.map(x => x.dv || 0)))) + ' value'
-            + (t.posValue[pos + 'Rank'] ? ' · ' + ord(t.posValue[pos + 'Rank']) + ' in league' : ''))),
-        h('div.grid', { style: { gap: '7px', gridTemplateColumns: 'repeat(auto-fill,minmax(min(280px,100%),1fr))' } }, list.map(tile)));
-    }));
+  const from = HYP.on && S.base ? S.base : null, best = Math.max(1, ...t.players.map(p => p.dv || 0));
+  const tag = p => [t.taxi.has(p.id) ? el('em', 'taxi') : t.ir.has(p.id) ? el('em', 'IR') : t.starterIds.has(p.id) ? el('em', 'starts') : null, from && from.own[p.id] !== t.rosterId ? el('em.p-new', 'what if') : null];
+  if (!RosterUI.group && !isSimple()) {
+    const k = RosterUI.sort || 'dv', wk = nextWeek(), key = { week: p => onBye(p, wk) ? 0 : pw(p, wk), age: p => -(p.age || 99) }[k] || (p => p[k] || 0);
+    return manTable(t.players.slice().sort((a, b) => key(b) - key(a)), { mx: best, tag, total: t.totalValue || 1, sort: { key: k, set: v => { RosterUI.sort = v; render(); } } });
   }
-
-  if (!RosterUI.group) return table(cols, assets, { sortKey: 'dv', sortDir: -1 });
-  return h('div.grid', { style: { gap: '14px' } }, order.filter(p => groups[p]).map(pos => {
-    const list = groups[pos].sort((a, b) => (b.dv || 0) - (a.dv || 0));
-    return h('div', { style: { minWidth: 0 } },
-      h('div.row', { style: { marginBottom: '4px' } }, posPill(pos),
-        h('span.tiny.muted', `${list.length} · ${kfmt(Math.round(sum(list.map(x => x.dv || 0))))} value` + (t.posValue[pos + 'Rank'] ? ` · ${ord(t.posValue[pos + 'Rank'])} in league` : ''))),
-      table(cols, list, { sortKey: 'dv', sortDir: -1 }));
-  }));
+  const groups = {}; t.players.forEach(p => { const k = POS4.concat(['K', 'DEF']).includes(p.pos) ? p.pos : 'Other'; (groups[k] = groups[k] || []).push(p); });
+  return el('div', POS4.concat(['K', 'DEF', 'Other']).filter(k => groups[k]).map(k => manTable(groups[k].sort((a, b) => (b.dv || 0) - (a.dv || 0) || (b.ppg || 0) - (a.ppg || 0)), { head: k, mx: best, tag, total: t.totalValue || 1 })));
 }
-

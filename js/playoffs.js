@@ -520,39 +520,10 @@ function statusPill() {
 }
 
 /* ================= home-page pieces ================= */
-/** The "where you stand" tile that matches the phase: odds while there is a race, a result once there is not. */
-function homeStandingKpi(me, simBy) {
-  const st = playoffStatus(me.rosterId);
-  if (S.phase === 'offseason') {
-    if (!S.po || !S.po.real) return kpi('Final record', `${me.wins}-${me.losses}${me.ties ? '-' + me.ties : ''}`, 'season complete');
-    return kpi('Your finish', st.label, st.seed ? 'seed ' + st.seed : 'regular season: ' + ord(rankOfRoster(me.rosterId)));
-  }
-  if (S.phase === 'playoffs' && S.po && S.po.real) {
-    if (st.k === 'alive' || st.k === 'bye') return kpi('Title odds', simBy ? pct(simBy.title, 0) : '—', st.label + (simBy ? '' : S._simRun ? ' · simulating…' : ' · run the simulator'));
-    return kpi('Playoffs', st.label, st.seed ? 'seed ' + st.seed : 'regular season: ' + ord(rankOfRoster(me.rosterId)));
-  }
-  return simBy ? kpi('Playoff odds', pct(simBy.playoff, 0), pct(simBy.title, 1) + ' title') : kpi('Playoff odds', '—', S._simRun ? 'simulating…' : 'run the simulator');
-}
 /** Regular-season place by record, then points (the Standings order). */
 function rankOfRoster(rid) {
   const order = S.teams.slice().sort((a, b) => (b.wins - a.wins) || (b.fpts - a.fpts));
   return order.findIndex(t => t.rosterId === rid) + 1;
-}
-/** Your first-round slot in the next rookie draft, once it is known. */
-function homeDraftKpi(me) {
-  const dn = S.draftNext;
-  if (!isDynasty()) return null;
-  if (!dn) {
-    // no order yet: where your own first would fall if the season ended today
-    if (!S.lastWeek) return null;
-    const now = draftOrderNow(), slot = now.slotOf[me.rosterId];
-    if (!slot) return null;
-    return kpi(upcomingDraftSeason() + ' draft slot', '1.' + String(slot).padStart(2, '0'), (now.locked[me.rosterId] ? 'locked' : 'projected') + ' · by ' + DRAFT_RULES.find(r => r.k === now.rule).label.toLowerCase());
-  }
-  const own = me.pickAssets.filter(pk => pk.season === dn.season).sort((a, b) => a.round - b.round);
-  const first = own.find(pk => pk.origRosterId === me.rosterId && pk.round === 1) || own[0];
-  if (!first) return kpi(dn.season + ' rookie draft', 'No picks', 'you hold none in this draft');
-  return kpi(dn.season + ' rookie draft', first.slotLabel, (own.length === 1 ? '1 pick' : own.length + ' picks') + (dn.source === 'sleeper' ? ' · order set' : ' · from the results'));
 }
 
 /** The season in one card: who won, how you did, and what is next. */

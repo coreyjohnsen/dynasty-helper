@@ -158,19 +158,19 @@ function h2hRadar(axes, A, B) {
   return g;
 }
 
-/** A scoreboard side for the two heroes. */
-function h2hSide(T, w, big, sub, fav) {
-  return h('div.h2hside.' + w + (fav ? '.fav' : ''),
-    T.avatar ? h('img.h2hav', { src: T.avatar, alt: '', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.h2hav'),
-    h('div.h2hnm', T.name),
-    h('div.h2hpct.mono', big),
-    h('div.tiny.muted', sub));
+/** Two teams face to face in their own colours; the names choose the teams. a and b are { big, sub }, mid is what stands between them. */
+function versusHero(A, B, a, b, mid) {
+  const pick = (w, id) => { const o = w === 'a' ? 'b' : 'a'; if (H2HUI[o] === id) H2HUI[o] = H2HUI[w]; H2HUI[w] = id; H2HUI.res = null; render(); };
+  const side = (T, w, x) => el('div.p-h-side' + (w === 'b' ? '.p-r' : ''), { style: teamVars(T) }, cutGroup(stars(T, 3)),
+    el('label.p-t-who', el('span.sr', w === 'a' ? 'First team' : 'Second team'), el('select', { onchange: e => pick(w, +e.target.value) }, S.teams.map(t => el('option', { value: t.rosterId, selected: t === T }, t.name)))),
+    el('div.p-h-txt', el('p.p-vs-r', recordOf(T)), el('div.p-h-pts', x.big), el('p.p-h-pr', x.sub)));
+  return el('section.p-hero.p-vs', side(A, 'a', a), side(B, 'b', b), el('div.p-h-odds', mid));
 }
 
 function viewH2H() {
-  const wrap = h('div.grid');
+  const wrap = h('div.grid.p-pad'), out = h('div.pro', wrap);
   const teams = S.teams;
-  if (teams.length < 2) return wrap.appendChild(card('Head to head', null, h('div.empty', 'Need at least two teams.'))), wrap;
+  if (teams.length < 2) return wrap.appendChild(card('Head to head', null, h('div.empty', 'Need at least two teams.'))), out;
   if (H2HUI.a === null || !S.teamById[H2HUI.a]) H2HUI.a = S.myRosterId || teams[0].rosterId;
   if (H2HUI.b === null || !S.teamById[H2HUI.b] || H2HUI.b === H2HUI.a) H2HUI.b = (teams.find(t => t.rosterId !== H2HUI.a) || teams[0]).rosterId;
   const A = S.teamById[H2HUI.a], B = S.teamById[H2HUI.b];
@@ -190,11 +190,6 @@ function viewH2H() {
   const wk = H2HUI.week;
   const mode = H2HUI.mode === 'week' ? 'week' : 'overall';
 
-  wrap.appendChild(matchupBar({
-    key: 'h2h', aId: A.rosterId, bId: B.rosterId,
-    onPick: (w, id) => { H2HUI[w] = id; H2HUI.res = null; render(); },
-    onSwap: () => { const t = H2HUI.a; H2HUI.a = H2HUI.b; H2HUI.b = t; H2HUI.res = null; render(); }
-  }));
   const modes = [['overall', 'Overall comparison'], ['week', 'Week matchup']];
   wrap.appendChild(h('div.h2hweek',
     h('div.h2hmode', h('span.tiny.muted', 'Compare'),
@@ -215,11 +210,11 @@ function viewH2H() {
         : h('span.tiny.muted', { style: { maxWidth: '440px', color: 'var(--text-secondary)' } },
           A.short + ' and ' + B.short + ' never meet this season, so this is a neutral matchup. Pick any week and both lineups are set for it.'))
       : h('span.tiny.muted', { style: { maxWidth: '520px' } }, 'Both rosters at full strength: everyone healthy, nobody on bye. Switch to Week matchup for one specific game.')));
-  if (A.rosterId === B.rosterId) return wrap.appendChild(card(null, null, h('div.empty', 'Pick two different teams.'))), wrap;
+  if (A.rosterId === B.rosterId) return wrap.appendChild(card(null, null, h('div.empty', 'Pick two different teams.'))), out;
 
-  if (mode === 'week') h2hWeek(wrap, A, B, CA, CB, wk);
-  else h2hOverall(wrap, A, B, CA, CB);
-  return wrap;
+  out.prepend(mode === 'week' ? h2hWeek(wrap, A, B, CA, CB, wk) : h2hOverall(wrap, A, B, CA, CB));
+  setPair(wrap, A, B);
+  return out;
 }
 
 /* ================= the overall comparison ================= */
@@ -246,18 +241,8 @@ function h2hOverall(wrap, A, B, CA, CB) {
     return best ? best.m.k : null;
   };
   H2HUI.sum = { A, B, aWins, bWins, total: metrics.length };
-  const eA = edge(1), eB = edge(-1);
-  wrap.appendChild(h('div.h2hhero',
-    h2hSide(A, 'a', aWins, 'categories led', aWins >= bWins),
-    h('div.h2hmid',
-      h('div.h2hbar', { 'aria-hidden': 'true' }, h('i.a', { style: { flex: String(Math.max(aWins, 0.15)) } }), h('i.b', { style: { flex: String(Math.max(bWins, 0.15)) } })),
-      h('div.h2hmargin', h('span.tiny.muted', 'The tale of the tape'),
-        h('b', aWins === bWins ? 'Dead even' : (aWins > bWins ? A.short : B.short) + ' leads ' + Math.max(aWins, bWins) + ' of ' + metrics.length)),
-      h('div.tiny.muted', { style: { lineHeight: 1.5 } },
-        eA ? [h('span', { style: { color: CA, fontWeight: 650 } }, A.short), ' strongest in ' + eA] : null,
-        eA && eB ? h('br') : null,
-        eB ? [h('span', { style: { color: CB, fontWeight: 650 } }, B.short), ' strongest in ' + eB] : null)),
-    h2hSide(B, 'b', bWins, 'categories led', bWins > aWins)));
+  const eA = edge(1), eB = edge(-1), best = e => e ? ['categories', el('span.p-wide-only', ', best in ' + e.toLowerCase())] : 'categories';
+  const hero = versusHero(A, B, { big: aWins, sub: best(eA) }, { big: bWins, sub: best(eB) }, [el('span', 'Leads'), el('b.p-wd', aWins === bWins ? 'Even' : aWins > bWins ? A.name : B.name)]);
 
   /* ---- shape against the league, and the tape beside it ---- */
   const all = S.teams.map(T => ({ T, H: T.rosterId === A.rosterId ? HA : T.rosterId === B.rosterId ? HB : h2hHealthy(T) }));
@@ -361,6 +346,7 @@ function h2hOverall(wrap, A, B, CA, CB) {
             }
           }, 'Find a deal'))))
       : h('div.empty', 'Neither team is deep where the other is thin, so a trade here would come down to value.')));
+  return hero;
 }
 
 /* ================= one specific week ================= */
@@ -372,19 +358,7 @@ function h2hWeek(wrap, A, B, CA, CB, wk) {
   }
   const r = H2HUI.res;
   const favA = r.pA >= r.pB;
-  // the answer first: who is favoured, by how much, and what the odds are, as a scoreboard
-  const side = (T, w, p, m) => h('div.h2hside.' + w + (p >= 0.5 ? '.fav' : ''),
-    T.avatar ? h('img.h2hav', { src: T.avatar, alt: '', onerror: e => e.target.style.visibility = 'hidden' }) : h('div.h2hav'),
-    h('div.h2hnm', T.name),
-    h('div.h2hpct.mono', pct(p, 0)),
-    h('div.tiny.muted', 'to win · ' + (isLive ? 'live ' : 'projected ') + fmt(m, 1) + ' pts'));
-  wrap.appendChild(h('div.h2hhero',
-    side(A, 'a', r.pA, r.meanA),
-    h('div.h2hmid',
-      h('div.h2hbar', { 'aria-hidden': 'true' }, h('i.a', { style: { flex: String(Math.max(r.pA, 0.02)) } }), h('i.b', { style: { flex: String(Math.max(r.pB, 0.02)) } })),
-      h('div.h2hmargin', h('span.tiny.muted', 'Typical margin'), h('b', (favA ? A.short : B.short) + ' by ' + fmt(Math.abs(r.medMargin), 1))),
-      h('div.tiny.muted', 'median across ' + kfmt(r.n) + ' runs')),
-    side(B, 'b', r.pB, r.meanB)));
+  const hero = versusHero(A, B, { big: pct(r.pA, 0), sub: [el('b', fmt(r.meanA, 1)), isLive ? ' live total' : ' projected'] }, { big: pct(r.pB, 0), sub: [el('b', fmt(r.meanB, 1)), isLive ? ' live total' : ' projected'] }, [el('span', (favA ? A.name : B.name) + ' by'), el('b', fmt(Math.abs(r.medMargin), 1))]);
   wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(150px,100%),1fr))' } },
     kpi('One-score game', pct(r.closeGame, 0), 'within 10 points'),
     kpi('Blowout', pct(Math.max(r.blowoutA, r.blowoutB), 0), (r.blowoutA > r.blowoutB ? A.short : B.short) + ' by 30+')
@@ -449,6 +423,7 @@ function h2hWeek(wrap, A, B, CA, CB, wk) {
       : 'neither active roster has anyone on a bye this week',
     h('div', { style: { display: 'grid', gridTemplateColumns: isNarrow() ? '1fr' : '1fr 1fr', gap: isNarrow() ? '14px' : '24px' } },
       byeCol(A, byeA, CA), byeCol(B, byeB, CB))));
+  return hero;
 }
 
 /* ================= next year's draft order ================= */

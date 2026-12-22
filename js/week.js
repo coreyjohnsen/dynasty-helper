@@ -4,28 +4,28 @@ const WeekUI = { week: null, open: null, prob: null };
 
 function currentWeek() { return nextWeek(); }
 
-/** A franchise's name, shortened to its abbreviation when the card is too
- *  narrow to carry the whole thing without cutting it in half anyway. */
-function matchupName(T) {
-  const n = T.name || '';
-  const wide = !isNarrow();
-  return (n.length <= (wide ? 16 : 11)) ? n : T.short;
+/** The scores feed carries kickoff times and live quarters: fetched once for each week somebody looks at, then drawn again. */
+function weekScoresFor(wk) {
+  S.weekScores = S.weekScores || {}; S._wsAsked = S._wsAsked || {};
+  if (S.weekScores[wk] || S._wsAsked[wk] || wk > (S.poEnd || S.regEnd)) return;
+  S._wsAsked[wk] = true;
+  ensureWeekScores(wk).then(got => { if (got && ['home', 'week'].includes(S.view)) render(); });
 }
-/** One half of a matchup card: badge, name, live total, and what is behind it. */
-function matchupSide(l, T, colour) {
-  return h('div.tmside',
-    T.avatar
-      ? h('img.mlogo', { src: T.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' })
-      : h('div.mlogo'),
-    h('div.nm', { title: T.name + ' · ' + T.owner }, matchupName(T)),
-    h('div.sc', { style: { color: colour } }, fmt(l.total, 1)),
-    h('div.dt', l.banked > 0.05 ? h('span', h('b.sec', fmt(l.banked, 1)), ' scored') : h('span', 'nothing yet'),
-      l.projected > 0.05 ? h('div', '+ ' + fmt(l.projected, 1) + ' proj') : null),
-    h('div.dt.cnt', l.doneN + ' done'
-      + (l.liveN ? ' · ' + l.liveN + ' live' : '')
-      + (l.leftN ? ' · ' + l.leftN + ' left' : '')),
-    l.pickups && l.pickups.length ? h('div.dt', h('span.tag.fatag', { title: 'Counted with ' + l.pickups.map(x => x.player.name).join(', ') + ' picked up from free agency to fill an empty slot' },
-      l.pickups.length === 1 ? '+1 FA pickup' : '+' + l.pickups.length + ' FA pickups')) : null);
+/** A franchise's name, shortened to its abbreviation where the whole of it would be cut in half anyway. */
+function matchupName(T) { const n = T.name || ''; return n.length <= (isNarrow() ? 11 : 16) ? n : T.short; }
+/** The likeliest margin and how far it could go either way, in one line. */
+function marginLine(g) {
+  if (g.settled) return 'Everyone has played';
+  const by = (v, d) => (v >= 0 ? g.A.name : g.B.name) + ' by ' + fmt(Math.abs(v), d);
+  return 'Likely ' + by(g.med, 0) + ', could be ' + by(g.lo, 0) + ' or ' + by(g.hi, 0);
+}
+/** One game as a tile: both teams' colours and biggest names, the live totals and the odds. */
+function gameTile(g, wk, tags) {
+  const now = weekStarted(wk), half = (t, s, r) => el('span.p-gt-s' + (r ? '.p-r' : ''), { style: teamVars(t) }, s.rows.filter(x => x.p).slice().sort((a, b) => b.used - a.used).slice(0, 1).map(x => cutout(x.p)),
+    el('span.p-gt-n', t.name), el('b', fmt(s.total, 1)), el('small', g.settled ? 'final' : now ? fmt(s.banked, 1) + ' scored' : 'projected'));
+  const extra = [g.a, g.b].flatMap(s => s.pickups || []).length;
+  return el('button.p-gt', { type: 'button', 'aria-label': `${g.A.name} against ${g.B.name}, open the game`, onclick: () => { WeekUI.open = g.A.rosterId; render(); window.scrollTo(0, 0); } }, half(g.A, g.a), half(g.B, g.b, true),
+    el('span.p-gt-o', el('b', pct(g.pA, 0)), splitBar(g.pA, g.pB, g.A, g.B), el('b', pct(g.pB, 0))), el('span.p-gt-m', tags || null, marginLine(g), extra ? `. Counts ${extra} free agent${extra > 1 ? 's' : ''} in an empty spot` : null));
 }
 
 function viewWeek() {
@@ -37,14 +37,7 @@ function viewWeek() {
   const done = weekFinished(wk) && wk <= S.lastPlayed;
   const games = liveMatchups(wk);
 
-  // the scores feed carries kickoff times and live quarters; fetch it once per
-  // week the user actually looks at, then redraw
-  S.weekScores = S.weekScores || {};
-  S._wsAsked = S._wsAsked || {};
-  if (!S.weekScores[wk] && !S._wsAsked[wk] && wk <= (S.poEnd || S.regEnd)) {
-    S._wsAsked[wk] = true;
-    ensureWeekScores(wk).then(got => { if (got) render(); });
-  }
+  weekScoresFor(wk);
 
   if (S.phase === 'offseason') {
     wrap.appendChild(card('The season is over', 'every week below is final',
@@ -126,44 +119,13 @@ function viewWeek() {
   if (wk > S.regEnd) { const br = bracketCard({ title: 'Playoff bracket' }); if (br) wrap.appendChild(br); }
 
   /* ---- the matchups ---- */
-  wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(330px,100%),1fr))' } },
-    games.map(g => {
-      const favA = g.pA >= g.pB;
-      const kind = wk > S.regEnd ? playoffGameOf(g.A.rosterId, wk) : null;
-      const body = h('div', { style: { display: 'grid', gap: '10px' } },
-        kind ? h('div.row', { style: { justifyContent: 'center', gap: '6px' } },
-          kind.kind === 'bracket'
-            ? [h('span.tag', { style: { borderColor: 'var(--brand)', color: 'var(--brand)' } }, kind.game.p === 3 ? '3rd place game' : kind.game.p > 3 ? ord(kind.game.p) + ' place game' : poRoundOfWeek(wk) ? poRoundOfWeek(wk).round.name : 'Playoffs'),
-              kind.game.weeks.length > 1 ? h('span.tag', { title: 'The round is decided on both weeks added together' }, 'leg ' + (kind.game.weeks.indexOf(wk) + 1) + ' of ' + kind.game.weeks.length) : null]
-            : h('span.tag', 'Consolation')) : null,
-        // one team on each side with the odds between them: the bar reads left
-        // to right as "how much of this game belongs to the team on the left"
-        h('div.mvs',
-          matchupSide(g.a, g.A, 'var(--s1)'),
-          h('div.mid',
-            h('div.pcts',
-              h('span', { style: { color: favA ? 'var(--s1)' : 'var(--text-muted)' } }, pct(g.pA, 0)),
-              h('span', { style: { color: !favA ? 'var(--s2)' : 'var(--text-muted)' } }, pct(g.pB, 0))),
-            // the whole track is the two teams' colours meeting at the odds
-            h('div.bar', { style: { background: 'var(--s2)' } },
-              h('i', { style: { width: (g.pA * 100) + '%', background: 'var(--s1)' } })),
-            h('div.cap', g.settled ? 'final' : 'win prob')),
-          matchupSide(g.b, g.B, 'var(--s2)')),
-        h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '7px', textAlign: 'center' } },
-          g.settled ? 'Everyone has played.'
-            : `Typical result: ${(g.med >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.med), 1)} · middle 80% from `
-            + `${(g.lo >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.lo), 0)} to ${(g.hi >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.hi), 0)}`),
-        h('div.row', { style: { justifyContent: 'center' } }, h('button.btn.sm', {
-          onclick: () => { WeekUI.open = g.A.rosterId; render(); window.scrollTo(0, 0); }
-        }, 'Win probability & players →')));
-      const c = card(null, null, body);
-      c.style.cursor = 'pointer';
-      c.addEventListener('click', (e) => {
-        if (e.target.closest('button') || e.target.closest('.plink')) return;
-        WeekUI.open = g.A.rosterId; render(); window.scrollTo(0, 0);
-      });
-      return c;
-    })));
+  wrap.appendChild(el('div.p-gts.p-inline', games.map(g => {
+    const kind = wk > S.regEnd ? playoffGameOf(g.A.rosterId, wk) : null;
+    return gameTile(g, wk, !kind ? null : kind.kind === 'bracket'
+      ? [h('span.tag', kind.game.p === 3 ? '3rd place game' : kind.game.p > 3 ? ord(kind.game.p) + ' place game' : poRoundOfWeek(wk) ? poRoundOfWeek(wk).round.name : 'Playoffs'),
+        kind.game.weeks.length > 1 ? h('span.tag', { title: 'The round is decided on both weeks added together' }, 'leg ' + (kind.game.weeks.indexOf(wk) + 1) + ' of ' + kind.game.weeks.length) : null]
+      : h('span.tag', 'Consolation'));
+  })));
 
   /* ---- everyone, ranked ---- */
   const rows = S.teams.map(t => {
@@ -223,36 +185,16 @@ function leverageWorld(g, which) {
 }
 
 
-/** One matchup's detail: how the odds moved, and every starter on both sides. */
+/** One game opened: the same face-off as Your Week, then how the odds moved. */
 function weekDetail(wrap, g, wk, live) {
-  const CA = 'var(--s1)', CB = 'var(--s2)';
-  wrap.appendChild(h('div.row', { style: { gap: '10px' } },
-    h('button.btn', { onclick: () => { WeekUI.open = null; render(); window.scrollTo(0, 0); } }, '← All matchups'),
-    h('span', { style: { flex: 1 } }),
-    live ? h('span.tag', { style: { borderColor: CA, color: CA } }, '● live') : null));
-
-  const favA = g.pA >= g.pB;
-  wrap.appendChild(card(null, null, h('div', { style: { display: 'grid', gap: '11px' } },
-    h('div.mvs',
-      matchupSide(g.a, g.A, CA),
-      h('div.mid',
-        h('div.pcts',
-          h('span', { style: { color: favA ? CA : 'var(--text-muted)' } }, pct(g.pA, 0)),
-          h('span', { style: { color: !favA ? CB : 'var(--text-muted)' } }, pct(g.pB, 0))),
-        h('div.bar', { style: { background: CB } }, h('i', { style: { width: (g.pA * 100) + '%', background: CA } })),
-        h('div.cap', g.settled ? 'final' : 'win prob')),
-      matchupSide(g.b, g.B, CB)),
-    h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '7px', textAlign: 'center' } },
-      g.settled ? 'Everyone has played.'
-        : `Typical result: ${(g.med >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.med), 1)} · middle 80% from `
-        + `${(g.lo >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.lo), 0)} to ${(g.hi >= 0 ? g.A.short : g.B.short)} by ${fmt(Math.abs(g.hi), 0)}`))));
-
+  if (g.B.rosterId === S.myRosterId) g = flipGame(g);
+  setPair(wrap, g.A, g.B);
+  wrap.classList.add('p-game');
+  clear(wrap);
+  wrap.prepend(h('div', h('button.btn.sm', { onclick: () => { WeekUI.open = null; render(); window.scrollTo(0, 0); } }, '← All games')));
+  wrap.append(el('div.p-inline', matchHero(g, wk), el('p.p-mut.p-gt-m', marginLine(g))), el('div.p-cols.p-inline', lineupDuel(g, wk), el('aside', decidersOf(g, wk))));
   const chart = matchupProbChart(wk, g);
   if (chart) wrap.appendChild(chart);
-
-  wrap.appendChild(card('Every starter, slot by slot',
-    'each number is what counts toward the total: the real score once a game is over, the projection until then, and both while it is being played',
-    matchupLadder(g, wk)));
 }
 
 /** ESPN-style win-probability trace for one matchup, cut into the week's slates.
@@ -347,43 +289,4 @@ function matchupProbChart(wk, g) {
         + (weekFinished(wk) ? ', the whole week is in the books'
           : windows ? ', ' + windows + (windows === 1 ? ' window of the week has' : ' windows of the week have') + ' finished so far' : '')
         + '. Nothing upstream keeps a record of what happened inside a game, so the line only moves when games end.')));
-}
-
-
-/** The two lineups of one matchup set against each other slot by slot, the way
- *  Head to Head draws them. Under each number is where that player's game is:
- *  final with how he did against his projection, the quarter and his points so
- *  far, still to play, or on bye. The number itself takes the team's colour when
- *  it wins its slot, so the colours never have to mean two things at once. */
-function matchupLadder(g, wk) {
-  const CA = 'var(--s1)', CB = 'var(--s2)';
-  const la = liveLineupSlots(g.A, wk), lb = liveLineupSlots(g.B, wk);
-  const counted = (p) => p ? liveValue(p, wk).used : 0;
-  const rows = la.map((sa, i) => {
-    const sb = lb[i] || {};
-    return { slot: sa.slot, a: sa.player, b: sb.player || null, va: counted(sa.player), vb: counted(sb.player), xa: sa, xb: sb };
-  });
-  const cell = (p, v, won, col) => {
-    if (!p) return h('span.muted.tiny', '—');
-    const lv = liveValue(p, wk);
-    const ps = playedScore(p, wk);
-    const status = lv.state === 'bye' ? h('span', 'bye week')
-      : lv.state === 'upcoming' ? h('span', 'projected')
-        : ps && ps.final
-          ? h('span', { class: ps.actual >= ps.proj ? 'up' : 'down' },
-            (ps.actual >= ps.proj ? '▲ ' : '▼ ') + fmt(Math.abs(ps.actual - ps.proj), 1) + ' vs proj')
-          : h('span', (lv.quarter ? String(lv.quarter) + ' · ' : '') + 'live');
-    const tip = lv.state === 'bye' ? `<div class="k">${esc(p.name)}</div>On bye this week`
-      : lv.state === 'upcoming' ? `<div class="k">${esc(p.name)}</div>Has not played yet, counted at his projection, <b>${fmt(lv.proj, 1)}</b>`
-        : ps && ps.final ? `<div class="k">${esc(p.name)} · final</div>Scored <b>${fmt(ps.actual, 1)}</b> against <b>${fmt(ps.proj, 1)}</b> projected`
-          : `<div class="k">${esc(p.name)} · playing${lv.quarter ? ', ' + lv.quarter : ''}</div><b>${fmt(lv.banked, 1)}</b> so far, plus <b>${fmt(lv.open, 1)}</b> expected from the rest of the game`;
-    return bindTT(h('div.lcell', { tabindex: 0 },
-      h('b.mono', { style: { color: won ? col : 'var(--text-primary)', fontWeight: won ? 720 : 560 } }, fmt(v, 1)),
-      h('div.lstat', status)), tip);
-  };
-  const aWon = rows.filter(r => r.va > r.vb).length;
-  return h('div', { style: { display: 'grid', gap: '10px' } },
-    pickupBanner([g.A, g.B], wk),
-    slotLadder(rows, g.A, g.B, CA, CB, { wk, live: true, cell, head: 'Pts' }),
-    h('div.tiny.muted', `${g.A.short} is ahead in ${aWon} of ${rows.length} slots.`));
 }

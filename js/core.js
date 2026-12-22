@@ -64,40 +64,6 @@ function setUiMode(m) {
   else document.documentElement.removeAttribute('data-ui');
   LS.set('ui', S.ui);
 }
-/* ---- player tiers ----
-   Diamond, gold, silver and bronze are cut by overall rank on the value this
-   league actually trades in, so they follow the dynasty/redraft switch, the
-   superflex adjustment and the hypothetical sandbox. Everyone below the last
-   cut carries no medal at all: a tier only means something if most players
-   do not have one. */
-const MEDALS = [
-  { k: 'diamond', label: 'Diamond', upTo: 12 },
-  { k: 'gold', label: 'Gold', upTo: 48 },
-  { k: 'silver', label: 'Silver', upTo: 120 },
-  { k: 'bronze', label: 'Bronze', upTo: 250 }
-];
-/** 'off' | 'static' | 'animated' — the look is part of the Default view only. */
-function medalMode() { const m = LS.get('medals', 'animated'); return m === 'off' || m === 'static' ? m : 'animated'; }
-function setMedalMode(m) { LS.set('medals', m); }
-function assignMedals(all) {
-  const ranked = Object.values(all).filter(p => p && p.pos !== 'PICK' && (p.dv || 0) > 0).sort((a, b) => b.dv - a.dv);
-  for (const id in all) if (all[id]) all[id].medal = null;
-  ranked.forEach((p, i) => { const m = MEDALS.find(x => i < x.upTo); p.medal = m ? m.k : null; });
-}
-/** The medal to draw for a player right now, or null (off, Detailed view, pick, unranked). */
-function medalOf(p) {
-  if (!p || !p.medal || !isSimple() || medalMode() === 'off') return null;
-  return p.medal;
-}
-/** Class names that give a row its tier accent (empty when there is none to show). */
-function rowMedal(p) {
-  const m = medalOf(p);
-  return m ? 'trm medal ' + m : null;
-}
-function medalCls(p) {
-  const m = medalOf(p);
-  return m ? ' medal ' + m + (medalMode() === 'animated' ? ' anim' : '') : '';
-}
 /** Cards that only earn their space in the dense view. */
 function proOnly(node) { return isSimple() ? null : node; }
 
@@ -151,7 +117,6 @@ function applyValueMode(idx) {
     p.dv = dyn ? (p.dvDyn || 0) : (p.rv || 0) * (p.injFactor || 1);
     p.fppg = isDynasty() ? (p.fppgDyn !== undefined ? p.fppgDyn : p.ppg) : p.ppg;
   }
-  assignMedals(all);
 }
 /* Whether a franchise is named by its manager or by its team name. Sleeper lets
    people rename a team mid-season and plenty never set one at all, so the
