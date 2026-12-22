@@ -1,0 +1,26 @@
+name: Record player values
+
+# Once a day, saves FantasyCalc's prices to the `data` branch for the value charts.
+# Schedules only run from the default branch. Run it by hand from the Actions tab at any time; a second run on the same
+# day just replaces that day's prices.
+on:
+  schedule:
+    - cron: '23 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: record-values
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/publish-values.sh

@@ -3,14 +3,14 @@
 Live analysis for Sleeper dynasty leagues, served as a static site at
 **[fantasylab.tools](https://fantasylab.tools)**.
 
-Rosters and values, a trade calculator, power rankings, active standings, a trade
-finder, a season simulator with a playable single-season replay, the draft board and a
-live draft room, stock-mode value charts, per-player pages, league history, every league
-you are in side by side, and a hypothetical roster sandbox that recomputes every page as
-if your moves had happened.
+A weekly to-do list, live matchups, rosters and values, a trade calculator and finder,
+standings and power rankings, a season simulator with a playable single-season replay, the
+draft board and a live draft room, value history, per-player pages, league history, every
+league you are in side by side, and a hypothetical roster sandbox that recomputes every page
+as if your moves had happened.
 
 It works for **any** Sleeper league. Enter a username or a league ID on the first
-screen.
+screen, or press **Try the demo league** to look around without one.
 
 ---
 
@@ -26,19 +26,25 @@ scripts from `js/` (see **Files**); the other files are icons and site metadata.
 | `api.sleeper.app/projections/...` | Rotowire weekly projections, with opponent, byes omitted |
 | `api.fantasycalc.com/values/current` | dynasty and redraft trade values, 30-day trends, draft-pick values |
 | `raw.githubusercontent.com/dynastyprocess/data/...` | DynastyProcess dynasty values, only when **Settings → Player values → Blend** is on |
+| `raw.githubusercontent.com/coreyjohnsen/dynasty-helper/data/...` | the shared value history this repo records for itself (see **Value history**) |
 
-All three send permissive CORS headers, which is why a plain static host works.
+All of them send permissive CORS headers, which is why a plain static host works.
 League format (superflex vs 1QB, team count, PPR) is detected from the league
 itself, and weekly projections are re-scored through that league's own
 `scoring_settings` rather than Sleeper's generic presets.
 
+**Projections** (`js/values.js`) come from Sleeper's league-wide weekly feed, one request a week of the
+season, which covers free agents as well as rostered players. If that feed fails, the page asks for each
+rostered player separately, as it used to. Results are stored per season *and* per scoring settings, each
+week with its own age, and a failed request is never stored.
+
 Responses are cached in the visitor's own browser: the player database for 12
 hours (IndexedDB), weekly projections for 6 hours (IndexedDB), trade values for 4
-hours (localStorage). Stock mode also records one value snapshot per visit, so the
-value charts accumulate real observed history over time. The charts draw only what is
-known: those snapshots, today's price, and (dynasty only) FantasyCalc's published price
-30 days ago, shown dashed because only its two ends are known. Nothing is filled in
-between, and longer windows appear once this browser holds history that old.
+hours (localStorage). **Settings → Refresh data** ignores all of it and asks again. The foot of the
+sidebar says when the values and the league were last read.
+
+**Live games.** While This Week or Home is open and in view, scores are read again every minute during a
+game and at most every ten minutes otherwise (`liveTick` in `js/week-helpers.js`). **Recheck** does it at once.
 
 **Offline.** `sw.js` is a service worker that answers every request from the network first and keeps a
 copy of the site's files and the league reads (Sleeper league, draft and user calls, FantasyCalc and
@@ -112,6 +118,8 @@ so allow a few minutes before a hard refresh shows the change.
 | `index.html` | Page shell: metadata, then `css/*.css` and `js/*.js` in load order. |
 | `css/` | `tokens` (colours, themes) → `layout` (shell, cards) → `components` (page-specific parts) → `simple` (Default view, menus, share) → `responsive` (narrow screens). |
 | `js/` | Classic scripts sharing one global scope, loaded in the order `index.html` lists them: `core` (dom helpers, storage, state) → `values`/`league`/`playoffs`/`simulation` (data and models; `playoffs` holds the bracket, season phase and next-draft order) → `ui`/`shell` (shared widgets, app frame) → one file per page → `share` → `boot`. No build step; order matters because later files use earlier ones. `sim-kernel.js` loads first: it is the random-number generator and the season loop, with no page state or DOM, so the same file also runs inside `sim-worker.js`, which plays simulations off the page's thread (opened from disk, where workers are blocked, the same kernel runs in short slices on the page instead). |
+| `scripts/`, `.github/workflows/` | The daily price recorder (see **Value history**) and the test run. Not part of the site. |
+| `tests/`, `package.json` | The tests (see **Tests**). The site itself has no dependencies. |
 | `CNAME` | Tells GitHub Pages which custom domain serves this repo. |
 | `.nojekyll` | Skips Jekyll processing. Nothing here needs it, and it makes deploys quicker. |
 | `favicon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | Tab icon and home-screen icons. |
@@ -134,25 +142,47 @@ rather than a server:
 - Chrome disables IndexedDB on `file://`, so the player database and weekly
   projections are re-fetched on every load instead of cached. Expect a slower
   start, roughly ten seconds.
-- Per-visitor storage is less reliable, so stock-mode history may not accumulate.
+- Per-visitor storage is less reliable, so this browser's own value snapshots may not accumulate.
 
 For a local server that behaves like production: `python3 -m http.server 8000`
 then visit `http://localhost:8000`.
+
+## Tests
+
+```bash
+npm install && npx playwright install chromium
+```
+
+```bash
+npm test
+```
+
+`tests/unit` checks the lineup optimiser against brute force and the price recorder's safety checks.
+`tests/site` opens the real site in Chromium with every outside request answered by a made-up league
+(`tests/support/league.js`), and draws every page on a desktop and a phone. Nothing reaches the network.
+GitHub runs both on every push.
 
 ---
 
 ## Design
 
-One stylesheet at the top of `index.html`, built on tokens (`:root`): a cool neutral
-surface scale, an indigo→violet brand used only for chrome (navigation, primary
+Plain stylesheets in `css/`, loaded in the order **Files** gives and built on the tokens (`:root`) in
+`tokens.css`: a cool neutral surface scale, an indigo→violet brand used only for chrome (navigation, primary
 actions, focus), and the `--s1...--s8` / `--seq-*` data palette that charts and position
 pills read from, so a chart never changes meaning with the theme. Light, dark and
 *Auto* all resolve through the same tokens.
 
-- **Default** and **Minimal** views are one switch (`data-ui` on the root). Default is
-  roomier with photos; Minimal tightens table density and drops imagery.
-- Under 900px the sidebar becomes a bottom tab bar (Home · Week · Rosters · Players ·
-  More), with every page one tap behind **More**.
+- **Default** and **Detailed** views are one switch (`data-ui` on the root). Default is
+  roomier with photos; Detailed shows more columns and cards, tighter and without imagery.
+- The menu has twelve entries. Pages that belong together share one and sit under tabs (`subNav` in
+  `js/shell.js`): Standings, Power Rankings, Head to Head and League History under **Rankings**; Hypothetical
+  and Trade History under **Trade Calculator**; GM Scout under **Trade Finder**.
+- Under 900px the sidebar becomes a bottom tab bar (Home · Week · Rosters · Players · Trade ·
+  More), with every page one tap behind **More**. On a phone, Players is split into tabs and secondary
+  cards start folded (`foldOnPhone` in `js/ui.js`).
+- No text is set under 11px. A page redraws whole, so `focusMark`/`focusBack` put keyboard focus back
+  where it was; table headings are buttons and carry `aria-sort`. Every page has its own browser title
+  and its own entry in the Back button's history.
 - **Accent colour** is one hue (`--hue`, set by `data-accent` on the root) from which every
   brand token (buttons, links, focus, sidebar tint, home banner, landing page) is derived
   with `oklch()`. Seven themes ship (Indigo, Ocean, Lagoon, Emerald, Sunset, Rose,
@@ -166,13 +196,52 @@ pills read from, so a chart never changes meaning with the theme. Light, dark an
   `deskTray`, `assetBrowser`, `dealBar`) and the same look runs through **Head to Head** (matchup
   bar and headline hero), **Start / Sit** (compare tray plus a collapsible browser),
   **Trade Finder** (team card, player picker, two-tray result cards with a balance chip),
-  **Trade History** (a tray per side), the **Hypothetical** page (its trade mode is the same desk;
-  the waiver and sandbox modes use the same browser) and **Stock Mode** (searchable player picker
+  **Trade History** (a tray per side), the **Hypothetical** page (its waiver and sandbox modes use the
+  same browser) and **Value History** (searchable player picker
   instead of a long dropdown).
 - Navigation icons are inline SVG (`ICON` in the script); there are no icon fonts, web
   fonts or other dependencies.
 
 ---
+
+## What to do this week
+
+The card near the top of Home during the season (`js/todo.js`). At most three things:
+
+- **Lineup**: the lineup set on Sleeper against the best one still possible. Anyone whose game has started
+  stays where they are.
+- **Waiver wire**: a free agent who fills a hole this week, otherwise the biggest lasting upgrade.
+- **Trade**: the Trade Finder's first idea for your team, worked out in the background.
+
+**Since your last visit** appears under it when something changed: your players' value moves and injury
+tags, and trades in the league. It compares with a note kept in this browser; reopening the page within
+four hours counts as the same visit.
+
+## Value history
+
+`.github/workflows/record-values.yml` runs once a day and saves FantasyCalc's prices for every league format
+the site supports (60 of them) to the `data` branch: `scripts/record-values.mjs` downloads and checks the lists,
+`scripts/publish-values.sh` commits them. **Value History** and the player pages read the one file that matches
+the league (`js/value-history.js`), so charts have a past on a first visit.
+
+- History starts the day the workflow first runs; FantasyCalc publishes no older prices to fill in from.
+- If any list is missing or looks wrong, nothing is saved that day and the run fails.
+- Each day is kept for 180 days, then one a week. The branch holds one commit per month, replaced daily, so the
+  repository stays small.
+- Schedules only run from the default branch, and GitHub can switch them off in a repository with no activity for
+  60 days; the Actions tab turns them back on, and **Run workflow** there records a day by hand.
+- If the first run cannot push, set **Settings → Actions → General → Workflow permissions** to *Read and write*.
+
+This browser also records one snapshot per visit, which fills in when the shared file cannot be had. The charts
+draw only what is known: recorded days, today's price, and (dynasty only) FantasyCalc's published price 30 days ago,
+dashed because only its two ends are known. A team's line from the shared record is today's roster at each day's
+prices. With **Blend** on, only this browser's snapshots are used.
+
+## Demo league
+
+`js/demo.js` answers Sleeper's requests for one made-up league: twelve invented managers, rosters drafted from real
+players at today's prices, and a season always part-way through week 9. Every page runs its normal code. It never
+replaces the league or team this browser remembers.
 
 ## Trade finder
 
@@ -216,7 +285,7 @@ and the replay bracket reads top to bottom instead of scrolling sideways. Wide s
 
 ## Age curves
 
-**Stock Mode → Age curves** (`js/outlook.js`) groups every player FantasyCalc prices today by age, or by
+**Value History → Age curves** (`js/outlook.js`) groups every player FantasyCalc prices today by age, or by
 years in the league, per position, and charts what the market pays for each group: the average of the
 top eight, or the median. Groups of fewer than three are left out and the curve is lightly smoothed.
 From the curve it reads where each position peaks and how fast it falls, and carries every roster
@@ -321,7 +390,7 @@ up to 35% of what you have left) plus, in dynasty, his long-term price (up to 25
 FantasyCalc is the default. **Settings → Player values → Blend** (dynasty only) averages each player's
 FantasyCalc value with DynastyProcess's, after putting DynastyProcess on FantasyCalc's scale using the
 top 150 players both list. Players are matched by name and position because the file has no Sleeper id;
-anyone unmatched keeps FantasyCalc's price. Picks and redraft prices stay FantasyCalc's. Stock Mode keeps
+anyone unmatched keeps FantasyCalc's price. Picks and redraft prices stay FantasyCalc's. Value History keeps
 blended history apart from plain FantasyCalc history so switching does not draw a cliff.
 
 ## Known limits
@@ -358,9 +427,8 @@ never included. Codecs live in `js/share.js` (`SHARE.pages`).
 
 ## Hypothetical
 
-The **Hypothetical** tab (Tools) is where you try changes before making them. Three ways in:
-a **hypothetical trade** between any two teams (set it up exactly like the calculator, then
-*Process trade*), a **waiver / free-agent** move (pick someone to sign and, if the roster is full,
+The **Hypothetical** tab, under Trade Calculator, is where you try changes before making them. Three ways in:
+a **trade** between any two teams (build it in the calculator, then *Try it across the site*), a **waiver / free-agent** move (pick someone to sign and, if the roster is full,
 who to drop), and a **sandbox** that makes any single move on any roster.
 
 Each trade, pickup or move is one entry in a log (`HYP.log` in `js/hypothetical.js`). Ownership
@@ -369,7 +437,7 @@ so a whole trade is undone in one click, and undoing a change also removes later
 the same players. Nothing is sent to Sleeper, and *Reset everything* restores the league exactly.
 
 While any change is in effect a slim banner at the top of the other pages lists what it is, with
-*Manage* and *Reset*; pages that are pure results (This Week, Active Rankings, Draft Board) say so
+*Manage* and *Reset*; pages that are pure results (This Week, Standings, Draft Board) say so
 instead. Trade History lists every processed hypothetical trade at the top, graded like a real one and
 marked **Hypothetical**, with its own *Undo*; they are kept out of every figure on that page. At the top of the Hypothetical page the headline numbers for any affected
 team (playoff and title odds, projected wins, lineup points, power rank, capital) show before and

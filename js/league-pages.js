@@ -289,7 +289,7 @@ function parseTrades() {
   return out;
 }
 
-/** The trades processed on the Hypothetical page, in the same shape as real ones, newest first.
+/** The trades put into effect as hypotheticals, in the same shape as real ones, newest first.
  *  Built fresh every time: the log changes with every undo, and nothing here is cached. */
 function hypTrades() {
   if (typeof HYP === 'undefined' || !HYP.on) return [];

@@ -1,0 +1,13 @@
+{
+  "name": "fantasy-lab-tests",
+  "private": true,
+  "description": "Only for the tests: the site itself has no build step and no dependencies.",
+  "scripts": {
+    "test": "npm run test:unit && npm run test:site",
+    "test:unit": "node --test tests/unit/*.test.*",
+    "test:site": "node --test tests/site/*.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -62,12 +62,14 @@ function viewWeek() {
         weeks.map(w => h('option', { value: w, selected: w === wk },
           weekName(w) + (w === S.liveWeek ? ' (live)' : w <= S.lastPlayed ? ' (final)' : ''))))),
       h('span', { style: { flex: 1 } }),
+      live ? h('span.tiny.muted', { title: 'Scores are read again every minute while a game is being played' }, 'Updates by itself · as of ' + whenWord(S.loadedAt)) : null,
       live ? h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, '● live') : null,
       h('button.btn.sm', {
         onclick: async (e) => {
-          const b = e.target; b.disabled = true; b.textContent = 'Checking...';
-          await refreshLiveWeek();
-          render();
+          const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking...';
+          const ok = await refreshLiveWeek();
+          if (S.view === 'week') render();
+          shareToast(ok ? 'Scores are up to date' : 'Sleeper did not answer. Try again in a minute');
         }
       }, '↻ Recheck'))));
 

@@ -51,7 +51,7 @@ function simReplayView(sim) {
       { k: 'pa', prio: 2, h: 'PA', num: true, f: r => fmt(r.pa, 1) },
       { k: 'diff', prio: 2, h: 'Diff', num: true, sort: r => r.pf - r.pa, f: r => h('span', { class: r.pf - r.pa >= 0 ? 'up mono' : 'down mono' }, sgn(r.pf - r.pa, 1)) },
       { k: 'best', prio: 2, h: 'Best week', num: true, f: r => r.best ? h('span', fmt(r.best, 1), h('span.tiny.muted', ' wk' + r.bestWeek)) : '—' },
-      { k: 'form', prio: 2, h: 'Form', sortable: false, f: r => h('span', { style: { display: 'flex', gap: '2px' } }, r.form.slice(-8).map(f => h('span', { style: { width: '13px', height: '13px', borderRadius: '3px', fontSize: '9px', fontWeight: 700, display: 'grid', placeItems: 'center', color: '#fff', background: f === 'W' ? 'var(--good)' : f === 'T' ? 'var(--axis)' : 'var(--critical)' } }, f))) }
+      { k: 'form', prio: 2, h: 'Form', sortable: false, f: r => h('span', { style: { display: 'flex', gap: '2px' } }, r.form.slice(-8).map(f => h('span', { style: { width: '13px', height: '13px', borderRadius: '3px', fontSize: '11px', fontWeight: 700, display: 'grid', placeItems: 'center', color: '#fff', background: f === 'W' ? 'var(--good)' : f === 'T' ? 'var(--axis)' : 'var(--critical)' } }, f))) }
     ], sim.standings, { sortKey: 'seed', sortDir: 1 })));
 
   // ---- week by week ----

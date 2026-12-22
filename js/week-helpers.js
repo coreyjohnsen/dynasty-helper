@@ -6,11 +6,11 @@
 
 /* Sleeper publishes the NFL schedule with a status per game. Without it there is
    no honest way to tell "scored zero" from "has not kicked off yet". */
-async function loadNflSchedule(season) {
+async function loadNflSchedule(season, force) {
   const key = 'nflsched:' + season;
   const rec = await idbGet(key);
   const FRESH = 8 * 60 * 1000;          // statuses move during a game day
-  if (rec && Date.now() - rec.t < FRESH && rec.d) return rec.d;
+  if (!force && rec && isFresh(rec.t, FRESH) && rec.d) return rec.d;
   try {
     const j = await getJSON('https://api.sleeper.app/schedule/nfl/regular/' + season, 2);
     if (!Array.isArray(j) || !j.length) return (rec && rec.d) || null;
@@ -28,11 +28,11 @@ async function loadNflSchedule(season) {
 /* The per-week scores feed carries what the season schedule does not: a real
    kickoff time and a live quarter. That is what makes slates and in-game
    proration possible. */
-async function loadWeekScores(season, week) {
+async function loadWeekScores(season, week, force) {
   const key = 'nflscores:' + season + ':' + week;
   const rec = await idbGet(key);
   const FRESH = 3 * 60 * 1000;
-  if (rec && Date.now() - rec.t < FRESH && rec.d) return rec.d;
+  if (!force && rec && isFresh(rec.t, FRESH) && rec.d) return rec.d;
   try {
     const j = await getJSON(`https://api.sleeper.app/scores/nfl/regular/${season}/${week}`, 2);
     if (!Array.isArray(j) || !j.length) return (rec && rec.d) || null;
@@ -168,8 +168,8 @@ function weekLineup(t, wk) {
    score more, assume they do: the pickup takes the slot and is marked `fa`, with
    the player it replaces kept as `replaced`. Only before the slot locks: a game
    already under way, or a week already played, stays exactly as it was. Free
-   agents carry no Sleeper weekly line (those are loaded for rostered players only),
-   so they count at the season-average estimate, and not at all on bye or ruled out. */
+   agents carry the same Sleeper weekly lines as everyone else, and count for
+   nothing on bye or ruled out. */
 function weekPickups(t, wk, lineup) {
   if (wk <= S.lastWeek) return lineup;
   const live = wk === S.liveWeek;
@@ -248,18 +248,24 @@ function liveRoster(t, wk) {
   return out;
 }
 
-/** Pull the week's scores and game statuses again, without reloading the league. */
+/** Pull the week's scores and game statuses again, without reloading the league. True when the scores came back. */
 async function refreshLiveWeek() {
   const wk = nextWeek();
+  const lid = S.leagueId; let ok = false;
   // the round after this one is drawn once this one is decided, so it is read again too
   const weeks = [wk]; if (wk + 1 > S.regEnd && wk + 1 <= (S.poEnd || 0) && S.po && S.po.real) weeks.push(wk + 1);
   try {
-    const [msAll, sched, br] = await Promise.all([
+    const [msAll, sched, br, scores] = await Promise.all([
       Promise.all(weeks.map(w => sl(`/league/${S.leagueId}/matchups/${w}`).catch(() => null))),
-      (async () => { await idbSet('nflsched:' + S.season, null); return loadNflSchedule(S.season); })(),
+      loadNflSchedule(S.season, true),
       // the bracket carries the results, so it is read again whenever a playoff week is
-      wk > S.regEnd || wk + 1 > S.regEnd ? Promise.all([sl(`/league/${S.leagueId}/winners_bracket`).catch(() => null), sl(`/league/${S.leagueId}/losers_bracket`).catch(() => null)]) : null
+      wk > S.regEnd || wk + 1 > S.regEnd ? Promise.all([sl(`/league/${S.leagueId}/winners_bracket`).catch(() => null), sl(`/league/${S.leagueId}/losers_bracket`).catch(() => null)]) : null,
+      // which games are over, and what quarter the rest are in: without it a finished game would go on counting as live
+      loadWeekScores(S.season, wk, true)
     ]);
+    if (S.leagueId !== lid) return false;
+    ok = !!(msAll[0] && msAll[0].length);
+    if (scores) { S.weekScores = S.weekScores || {}; S.weekScores[wk] = scores; }
     weeks.forEach((w, i) => { if (msAll[i] && msAll[i].length) S.matchups[w] = msAll[i]; });
     if (sched) S.nflSched = sched;
     if (br) S._bracketRaw = br;
@@ -273,6 +279,33 @@ async function refreshLiveWeek() {
   }
   S._sched = null;
   if ((S.po && S.po.real) || wk >= S.regEnd) { const raw = S._bracketRaw || [null, null]; buildPlayoffs(raw[0], raw[1]); settlePhase(); computeNextDraft(); }
+  if (ok) S.loadedAt = Date.now();
+  return ok;
+}
+
+/* ---- keeping up with live games ----
+   While This Week or Home is open and in view: every minute when a game is being played, every ten when the next kickoff is
+   still ahead. Nothing is asked for in a tab nobody is looking at; coming back to it asks straight away. */
+let _liveAt = 0, _liveBusy = false;
+function liveGap() {
+  const wk = S.liveWeek; if (!wk) return Infinity;
+  const ws = S.weekScores && S.weekScores[wk], now = Date.now();
+  if (!ws) return 120000;
+  const on = ws.games.some(g => !g.over && (g.started || g.inProgress || (g.start && g.start <= now)));
+  if (on) return 60000;
+  const next = Math.min(...ws.games.filter(g => !g.over && g.start > now).map(g => g.start), Infinity);
+  return clamp(next - now, 60000, 600000);
+}
+async function liveTick() {
+  if (_liveBusy || S.busy || !S.league || !S.liveWeek || !['week', 'home'].includes(S.view) || document.hidden || navigator.onLine === false) return;
+  if (Date.now() - Math.max(_liveAt, S.loadedAt || 0) < liveGap()) return;
+  _liveBusy = true;
+  try { _liveAt = Date.now(); const lid = S.leagueId; if (await refreshLiveWeek() && S.leagueId === lid && ['week', 'home'].includes(S.view)) renderQuietly(); }
+  finally { _liveBusy = false; }
+}
+if (typeof document !== 'undefined') {
+  setInterval(liveTick, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) liveTick(); });
 }
 
 /** The lineup a manager actually has set, paired with the league's starting slots.
@@ -281,12 +314,17 @@ function liveLineupSlots(t, wk, rosterOnly) {
   const lineup = weekLineup(t, wk);
   return rosterOnly ? lineup.map(x => x.fa ? { slot: x.slot, player: x.replaced } : x) : lineup;
 }
+/** Where a free agent's number comes from, which depends on whether Sleeper answered for the whole league. */
+function faProjNote() {
+  return S.projInfo && S.projInfo.full ? 'Free agents use the same Sleeper weekly projections as rostered players.'
+    : 'Free agents are counted at a season-average estimate, because Sleeper\'s league-wide projections did not load.';
+}
 /** The flag on a player the projection assumes is picked up off the wire. */
 function pickupTag(x, wk) {
   if (!x || !x.fa) return null;
   return bindTT(h('span.tag.fatag', { tabindex: 0 }, 'FA pickup'),
     `<div class="k">Assumed pickup</div>${esc(pickupReason(x.replaced, wk))} leaves this slot empty and nobody on the bench can fill it, so the projection assumes `
-    + `<b>${esc(x.player.name)}</b> is picked up from free agency, worth about <b>${fmt(x.faProj, 1)}</b>. Free agents are counted at a season-average estimate.`);
+    + `<b>${esc(x.player.name)}</b> is picked up from free agency, worth about <b>${fmt(x.faProj, 1)}</b>. ${faProjNote()}`);
 }
 /** One line per assumed pickup, for the top of a matchup. */
 function pickupBanner(teams, wk) {
@@ -301,7 +339,7 @@ function pickupBanner(teams, wk) {
         h('b', T.rosterId === S.myRosterId ? 'You' : T.short), ' pick' + (T.rosterId === S.myRosterId ? '' : 's') + ' up ',
         pname(x.player, { face: false }), ' (' + x.player.pos + ', about ' + fmt(x.faProj, 1) + ') for ' + pickupReason(x.replaced, wk)
         + ', with nobody on the bench to fill the slot.')),
-      h('div.tiny.muted', 'Counted in the score and the win probability. Free agents have no weekly line here, so they count at a season-average estimate.')));
+      h('div.tiny.muted', 'Counted in the score and the win probability. ' + faProjNote())));
 }
 /** A short badge saying where a player's game is up to. */
 function liveBadge(p, wk) {

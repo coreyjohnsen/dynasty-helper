@@ -107,10 +107,37 @@ function shareParams() {
 }
 function shareHash() { return '#/' + S.view + '?' + shareParams().toString(); }
 function shareUrl() { return location.origin + location.pathname + shareHash(); }
-/** Keep the address bar a working link to the current page. */
-function shareSyncUrl() {
+/* Keep the address bar a working link to the current page. Going to another page (or another player) adds a step to the
+   browser's history, so Back returns to it; changing something on the same page only rewrites the current step. */
+let _navKey = null, _syncedHash = null, _following = null;
+function shareForget() { _navKey = null; }
+function shareSyncUrl(leaveY) {
   if (!S.league || !S.leagueId) return;
-  try { history.replaceState(null, '', location.pathname + location.search + shareHash()); } catch (e) { }
+  const key = S.leagueId + '|' + S.view + (S.view === 'player' ? '|' + PlayerUI.id : ''), hash = shareHash();
+  const url = location.pathname + location.search + hash;
+  try {
+    if (_navKey && key !== _navKey && !_following) {
+      history.replaceState({ y: leaveY || 0 }, '');             // where this page was scrolled to, for the way back
+      history.pushState(null, '', url);
+    } else history.replaceState(history.state, '', url);
+  } catch (e) { }
+  _navKey = key; _syncedHash = hash;
+}
+/** The address changed without the app changing it: Back, Forward, or a link typed or pasted into this tab. */
+function shareFollow(e) {
+  if (location.hash === _syncedHash && S.league) return;
+  const link = shareParse(location.hash);
+  if (!link) {
+    if (S.league && !location.hash) { hypExit(); S.league = null; S._sched = null; _bootRun++; render(); }
+    return;
+  }
+  const y = e && e.state && e.state.y || 0;
+  settingsOpen = false; shareOpen = false; moreOpen = false;
+  SHARE.pending = link;
+  if (!S.league || String(S.leagueId) !== link.league) { _syncedHash = location.hash; bootWithProgress(link.league); return; }
+  _following = link;
+  try { shareApplyPending(); render(); } finally { _following = null; }
+  window.scrollTo(0, y);
 }
 /** Read a link's hash; null when it isn't one of ours. */
 function shareParse(hash) {
@@ -122,7 +149,7 @@ function shareParse(hash) {
 /** Land on the page a link describes. Called once the league is loaded. */
 function shareApplyPending() {
   const s = SHARE.pending; SHARE.pending = null;
-  if (!s || !VIEWS.some(v => v.k === s.view) && s.view !== 'player') return;
+  if (!s || !PAGE_KEYS.includes(s.view)) return;
   try {
     S.view = s.view;
     const spec = SHARE.pages[s.view]; if (spec) spec.apply(s.p);

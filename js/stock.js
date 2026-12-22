@@ -1,5 +1,5 @@
 "use strict";
-/* ================= 8. STOCK MODE ================= */
+/* ================= 8. VALUE HISTORY ================= */
 const StockUI = { kind: 'player', id: null, q: '', range: 90, lines: 'index', pickOpen: false, pst: { q: '', pos: 'all', limit: 24 } };
 
 function stockKind(k) {
@@ -10,11 +10,11 @@ function stockKind(k) {
 }
 
 /* ---------- value history, as it is actually known ---------- */
-const VALUE_SRC = { observed: 'observed on a visit', trend: 'FantasyCalc 30-day trend', now: 'today' };
-/** The windows worth offering: 30 days always, longer ones once this browser has history that old. */
+const VALUE_SRC = { observed: 'observed on a visit', shared: 'daily record', trend: 'FantasyCalc 30-day trend', now: 'today' };
+/** The windows worth offering: 30 days always, longer ones once there is history that old. */
 function valueRanges() {
   const have = historyDays();
-  return [{ k: 30, label: '30d' }, { k: 90, label: '90d' }, { k: 180, label: '6m' }].filter((o, i) => i === 0 || have > [0, 30, 90][i]);
+  return [{ k: 30, label: '30d' }, { k: 90, label: '90d' }, { k: 180, label: '6m' }, { k: 365, label: '1y' }, { k: 3650, label: 'All' }].filter((o, i) => i === 0 || have > [0, 30, 90, 180, 365][i]);
 }
 function valueRange(r) { const ks = valueRanges().map(o => o.k); return ks.includes(r) ? r : ks[ks.length - 1]; }
 /** Known points drawn solid; the step from the 30-day trend price (always the first point when present) dashed, since only its two ends are known. */
@@ -28,14 +28,16 @@ function valueChart(series, name, o) {
   const known = series.filter(s => s.kind !== 'trend');
   lines.push({ name, color, area: known.length > 1, points: known.map(pt) });
   return lineChart(lines, {
-    h: o.h || 260, yFmt: v => kfmt(Math.round(v)), xTicks: isNarrow() ? 3 : 5,
+    h: o.h || 260, yFmt: v => kfmt(Math.round(v)), yFine: v => fmt(Math.round(v), 0), minSpan: last * 0.04, xTicks: isNarrow() ? 3 : 5,
     xFmt: x => new Date(Math.round(x) * 864e5 + 432e5).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
     aria: 'value over time'
   });
 }
 /** What a value chart is built from, in words. */
-function valueNote(series) {
-  const n = series.filter(s => s.kind === 'observed').length, trend = series.some(s => s.kind === 'trend');
+function valueNote(series, isTeam) {
+  const n = series.filter(s => s.kind === 'observed').length, days = series.filter(s => s.kind === 'shared').length, trend = series.some(s => s.kind === 'trend');
+  if (days) return `${days} day${days === 1 ? '' : 's'} of recorded FantasyCalc prices` + (isTeam ? ', for today\'s roster and today\'s pick values' : '') + (n ? ` · ${n} more from your own visits` : '')
+    + (trend ? ' · dashed: FantasyCalc\'s published 30-day move, with only its two ends known' : '');
   return (n ? `${n} snapshot${n === 1 ? '' : 's'} recorded on your visits` : 'no visits recorded in this window yet')
     + (trend ? ' · dashed: FantasyCalc\'s published 30-day move, with only its two ends known' : '')
     + ' · history builds up in this browser, one point a day you visit';
@@ -43,6 +45,7 @@ function valueNote(series) {
 const STOCK_KINDS = [{ k: 'player', label: 'Players' }, { k: 'team', label: 'Teams' }, { k: 'outlook', label: 'Age curves' }];
 function viewStock() {
   const wrap = h('div.grid');
+  ensureSharedHistory();
   if (StockUI.kind === 'outlook') {
     wrap.appendChild(card('Pick a ticker', null, h('label.fld', 'Type', segmented(STOCK_KINDS, StockUI.kind, stockKind))));
     wrap.appendChild(viewOutlook());
@@ -101,7 +104,7 @@ function viewStock() {
     { k: 'src', h: 'Source', sortable: false, f: r => h('span.tag', { style: r.kind === 'trend' ? { opacity: .75 } : null }, VALUE_SRC[r.kind]) }
   ], series.slice().reverse(), {});
   const wt = withTable(valueChart(series, subject.name), tbl);
-  wrap.appendChild(card((isTeam ? 'Franchise' : 'Player') + ' value: ' + subject.name, valueNote(series), wt.body, wt.btn));
+  wrap.appendChild(card((isTeam ? 'Franchise' : 'Player') + ' value: ' + subject.name, valueNote(series, isTeam), wt.body, wt.btn));
 
   if (isTeam) wrap.appendChild(stockTeamLines(subject));
 

@@ -4,7 +4,9 @@
    has picked up. Two lists on one page because they answer the two questions
    people actually bring to a rankings page: where does this player sit, and who
    could I go and get for nothing. */
-const PlayersUI = { q: '', moreOpen: false, pos: [], picks: true, limit: 50, owner: 'all', faPos: [], faLimit: 15, market: 'any', window: 'any' };
+/* how many rows a list opens with, and how many more each press adds: fewer on a phone, where every row is a thumb of scrolling */
+const plStep = () => isNarrow() ? 20 : 50, faStep = () => isNarrow() ? 10 : 15;
+const PlayersUI = { q: '', sec: 'rank', moreOpen: false, pos: [], picks: true, limit: plStep(), owner: 'all', faPos: [], faLimit: faStep(), market: 'any', window: 'any' };
 const RANK_POS = ['QB', 'RB', 'WR', 'TE'];
 
 function viewPlayers() {
@@ -117,9 +119,9 @@ function viewPlayers() {
   // rest open from one button that says how many of them are doing something.
   const search = h('div.bsearch.plsearch', ico('finder'), h('input', {
     type: 'search', placeholder: 'Search players or an NFL team (e.g. KC)', value: PlayersUI.q, 'aria-label': 'Search players', 'data-keep': 'plsearch',
-    oninput: e => { PlayersUI.q = e.target.value; PlayersUI.limit = 50; clearTimeout(PlayersUI._t); PlayersUI._t = setTimeout(render, 160); }
+    oninput: e => { PlayersUI.q = e.target.value; PlayersUI.limit = plStep(); clearTimeout(PlayersUI._t); PlayersUI._t = setTimeout(render, 160); }
   }));
-  const posFld = h('label.fld', 'Position', chips(RANK_POS, PlayersUI.pos, v => { PlayersUI.pos = v; PlayersUI.limit = 50; }));
+  const posFld = h('label.fld', 'Position', chips(RANK_POS, PlayersUI.pos, v => { PlayersUI.pos = v; PlayersUI.limit = plStep(); }));
   const activeFilters = (PlayersUI.owner !== 'all' ? 1 : 0) + (isDynasty() && !PlayersUI.picks ? 1 : 0) + (PlayersUI.market !== 'any' ? 1 : 0) + (isDynasty() && PlayersUI.window !== 'any' ? 1 : 0);
   const fold = isNarrow();
   const controls = h('div', { style: { display: 'grid', gap: '10px' } },
@@ -134,21 +136,21 @@ function viewPlayers() {
         segmented(isNarrow()
           ? [{ k: 'all', label: 'All' }, { k: 'mine', label: 'Mine' }, { k: 'rostered', label: 'Taken' }, { k: 'fa', label: 'FA' }]
           : [{ k: 'all', label: 'Everyone' }, { k: 'mine', label: 'Mine' }, { k: 'rostered', label: 'Rostered' }, { k: 'fa', label: 'Free agents' }],
-          PlayersUI.owner, v => { PlayersUI.owner = v; PlayersUI.limit = 50; render(); })),
+          PlayersUI.owner, v => { PlayersUI.owner = v; PlayersUI.limit = plStep(); render(); })),
       isDynasty() ? h('label.fld', 'Draft picks',
         segmented([{ k: true, label: 'Show' }, { k: false, label: 'Hide' }], PlayersUI.picks, v => { PlayersUI.picks = v; render(); })) : null),
     fold && !PlayersUI.moreOpen ? null : h('div.row', { style: { gap: '14px', alignItems: 'flex-end' } },
       h('label.fld', 'Market', segmented([{ k: 'any', label: 'Any' }, { k: 'buy', label: 'Buy low' }, { k: 'sell', label: 'Sell high' }],
-        PlayersUI.market, v => { PlayersUI.market = v; PlayersUI.limit = 50; render(); })),
+        PlayersUI.market, v => { PlayersUI.market = v; PlayersUI.limit = plStep(); render(); })),
       isDynasty() ? h('label.fld', 'Timeline', segmented([{ k: 'any', label: 'Any' }, { k: 'now', label: 'Win now' }, { k: 'later', label: 'Rebuild' }],
-        PlayersUI.window, v => { PlayersUI.window = v; PlayersUI.limit = 50; render(); })) : null,
+        PlayersUI.window, v => { PlayersUI.window = v; PlayersUI.limit = plStep(); render(); })) : null,
       filtered ? h('span.tiny.muted', 'Picks are hidden while a market filter is on. They have no signal.') : null));
   const none = !total && q ? h('div.empty', 'No priced QB, RB, WR or TE matches "' + PlayersUI.q + '". Kickers and defences are in the waiver list below.') : null;
 
   const more = shownPlayers < total
     ? h('div.row', { style: { justifyContent: 'center', gap: '10px', marginTop: '6px' } },
-      h('button.btn', { onclick: () => { PlayersUI.limit += 50; render(); } }, 'Show ' + Math.min(50, total - shownPlayers) + ' more'),
-      total - shownPlayers > 50 ? h('button.btn', { onclick: () => { PlayersUI.limit = total; render(); } }, 'Show all ' + total) : null)
+      h('button.btn', { onclick: () => { PlayersUI.limit += plStep(); render(); } }, 'Show ' + Math.min(plStep(), total - shownPlayers) + ' more'),
+      total - shownPlayers > plStep() ? h('button.btn', { onclick: () => { PlayersUI.limit = total; render(); } }, 'Show all ' + total) : null)
     : null;
 
   wrap.appendChild(card('Player rankings',
@@ -160,8 +162,17 @@ function viewPlayers() {
       none || table(cols, shown, { sortKey: PlayersUI.window !== 'any' && isDynasty() ? 'tl' : PlayersUI.market !== 'any' ? 'sig' : 'dv', sortDir: PlayersUI.window === 'later' && isDynasty() ? 1 : -1, rowClass: r => r._pick ? 'pickline' : (ownerOf[r.p.id] && ownerOf[r.p.id].rosterId === S.myRosterId ? 'mineline' : '') }),
       more)));
 
-  if (isDynasty()) wrap.appendChild(timelineCard(ownerOf));
-  wrap.appendChild(waiverCard(ownerOf, me));
+  if (!fold) {
+    if (isDynasty()) wrap.appendChild(timelineCard(ownerOf));
+    wrap.appendChild(waiverCard(ownerOf, me));
+    return wrap;
+  }
+  // a phone shows one list at a time: stacked, the three of them ran to a dozen screens
+  const secs = [{ k: 'rank', label: 'Rankings' }, { k: 'wire', label: 'Waivers' }].concat(isDynasty() ? [{ k: 'time', label: 'Now / later' }] : []);
+  if (!secs.some(x => x.k === PlayersUI.sec)) PlayersUI.sec = 'rank';
+  if (PlayersUI.sec === 'wire') wrap.replaceChildren(waiverCard(ownerOf, me));
+  else if (PlayersUI.sec === 'time') wrap.replaceChildren(timelineCard(ownerOf));
+  wrap.prepend(h('div.subnav', { role: 'group', 'aria-label': 'List' }, secs.map(x => h('button' + (x.k === PlayersUI.sec ? '.on' : ''), { 'aria-pressed': x.k === PlayersUI.sec ? 'true' : 'false', onclick: () => { PlayersUI.sec = x.k; render(); } }, x.label))));
   return wrap;
 }
 
@@ -219,21 +230,24 @@ function waiverCard(ownerOf, me) {
   if (me) shown.forEach(p => { adds[p.id] = marginalAdd(me.players, me.taxi, me.ir, p, 'ppg'); });
 
   const chips = h('div.chipwrap', [
-    h('button.chip' + (!PlayersUI.faPos.length ? '.on' : ''), { onclick: () => { PlayersUI.faPos = []; PlayersUI.faLimit = 15; render(); } }, 'All')
+    h('button.chip' + (!PlayersUI.faPos.length ? '.on' : ''), { onclick: () => { PlayersUI.faPos = []; PlayersUI.faLimit = faStep(); render(); } }, 'All')
   ].concat(present.map(pos => h('button.chip' + (PlayersUI.faPos.includes(pos) ? '.on' : ''), {
     onclick: () => {
       PlayersUI.faPos = PlayersUI.faPos.includes(pos) ? PlayersUI.faPos.filter(x => x !== pos) : PlayersUI.faPos.concat([pos]);
-      PlayersUI.faLimit = 15; render();
+      PlayersUI.faLimit = faStep(); render();
     }
   }, pos))));
 
   if (!pool.length) return card('On the waiver wire', null, h('div', { style: { display: 'grid', gap: '10px' } }, chips,
     h('div.empty', 'Nobody the market prices is unrostered in this league at ' + (PlayersUI.faPos.join(', ') || 'any position') + '.')));
 
-  const best = me ? shown.slice().sort((a, b) => (adds[b.id] || 0) - (adds[a.id] || 0))[0] : null;
+  // the most helpful pickup need not be among the most valuable: a kicker or a one-week starter can be
+  const helpers = me ? pool.slice().sort((a, b) => (b.ppg || 0) - (a.ppg || 0)).slice(0, 40) : [];
+  helpers.forEach(p => { if (adds[p.id] === undefined) adds[p.id] = marginalAdd(me.players, me.taxi, me.ir, p, 'ppg'); });
+  const best = me ? helpers.concat(shown).sort((a, b) => (adds[b.id] || 0) - (adds[a.id] || 0))[0] : null;
   const fb = faabState(me);
   const bids = {};
-  if (fb && fb.mine) shown.forEach(p => bids[p.id] = faabBid(p, adds[p.id] || 0, fb));
+  if (fb && fb.mine) shown.concat(best || []).forEach(p => bids[p.id] = faabBid(p, adds[p.id] || 0, fb));
   const tbl = table([
     {
       k: 'name', h: 'Player', sort: r => r.name, f: r => isNarrow()
@@ -260,10 +274,8 @@ function waiverCard(ownerOf, me) {
     { k: 'trend', prio: 2, h: '30d', num: true, sort: r => r.trend30 || 0, f: r => r.trend30 ? deltaTag(r.trend30, 0) : h('span.flat.tiny', '–') }
   ], shown, { sortKey: 'dv', sortDir: -1 });
 
-  // Sleeper's weekly lines are only fetched for rostered players, so a free
-  // agent's projection is the league-scoring estimate from his market rank
-  return card('On the waiver wire',
-    pool.length + ' available, most valuable first · projections are estimated from market rank',
+  const wire = card('On the waiver wire',
+    pool.length + ' available, most valuable first · ' + (S.projInfo && S.projInfo.full ? 'projections are Sleeper\'s, scored for this league, as for rostered players' : 'projections are estimated from market rank'),
     h('div', { style: { display: 'grid', gap: '12px' } },
       chips,
       fb ? faabLine(fb) : null,
@@ -279,8 +291,10 @@ function waiverCard(ownerOf, me) {
       tbl,
       pool.length > shown.length
         ? h('div.row', { style: { justifyContent: 'center' } },
-          h('button.btn', { onclick: () => { PlayersUI.faLimit += 15; render(); } }, 'Show ' + Math.min(15, pool.length - shown.length) + ' more'))
+          h('button.btn', { onclick: () => { PlayersUI.faLimit += faStep(); render(); } }, 'Show ' + Math.min(faStep(), pool.length - shown.length) + ' more'))
         : null));
+  wire.id = 'wire';
+  return wire;
 }
 
 /* ---------- free-agent budget (FAAB) ----------

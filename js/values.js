@@ -28,18 +28,25 @@ function detectFormat(league) {
   };
 }
 
-async function loadValues(cfg) {
+/* two callers wanting the same prices at once (a page load and the demo league) share one request */
+const _valuesBusy = {};
+function loadValues(cfg) {
+  const k = [cfg.numQbs, cfg.numTeams, cfg.ppr].join(':');
+  return _valuesBusy[k] = _valuesBusy[k] || loadValuesOnce(cfg).finally(() => { delete _valuesBusy[k]; });
+}
+async function loadValuesOnce(cfg) {
   const key = `fc:${cfg.numQbs}:${cfg.numTeams}:${cfg.ppr}`;
   const cached = LS.get(key);
-  const FRESH = 4 * 3600 * 1000;
-  if (cached && Date.now() - cached.t < FRESH) return cached.d;
+  if (cached && isFresh(cached.t, 4 * 3600 * 1000)) { S.valuesAt = cached.t; return cached.d; }
   const url = `${FCALC}/values/current?isDynasty=true&numQbs=${cfg.numQbs}&numTeams=${cfg.numTeams}&ppr=${cfg.ppr}&includeAdp=false`;
   try {
     const d = await getJSON(url, 3);
+    if (!Array.isArray(d) || !d.length) throw new Error('api.fantasycalc.com: no values came back');
     LS.set(key, { t: Date.now(), d });
+    S.valuesAt = Date.now();
     return d;
   } catch (e) {
-    if (cached) return cached.d;
+    if (cached) { S.valuesAt = cached.t; return cached.d; }
     throw e;
   }
 }
@@ -69,7 +76,7 @@ function parseCSV(text) {
 }
 async function loadDPValues() {
   const cached = LS.get('dp:v');
-  if (cached && Date.now() - cached.t < 6 * 3600 * 1000) return cached.d;
+  if (cached && isFresh(cached.t, 6 * 3600 * 1000)) return cached.d;
   try {
     const r = await fetch(DP_URL, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -106,7 +113,7 @@ function applyDPBlend(idx) {
 async function loadRedraftValues(cfg) {
   const key = `fc:r:${cfg.numQbs}:${cfg.numTeams}:${cfg.ppr}`;
   const cached = LS.get(key);
-  if (cached && Date.now() - cached.t < 4 * 3600 * 1000) return cached.d;
+  if (cached && isFresh(cached.t, 4 * 3600 * 1000)) return cached.d;
   try {
     const d = await getJSON(`${FCALC}/values/current?isDynasty=false&numQbs=${cfg.numQbs}&numTeams=${cfg.numTeams}&ppr=${cfg.ppr}&includeAdp=false`, 2);
     const pairs = Array.isArray(d) ? d.filter(r => r && r.player && r.player.sleeperId).map(r => [String(r.player.sleeperId), r.value || 0]) : [];
@@ -118,7 +125,7 @@ async function loadRedraftValues(cfg) {
 async function loadSleeperPlayers() {
   const rec = await idbGet('players');
   const FRESH = 12 * 3600 * 1000;
-  if (rec && Date.now() - rec.t < FRESH && rec.d && rec.v === 3) return rec.d;
+  if (rec && isFresh(rec.t, FRESH) && rec.d && rec.v === 3) return rec.d;
   try {
     const raw = await getJSON(SLEEPER + '/players/nfl', 1);
     const slim = {};
@@ -340,8 +347,8 @@ const OUT_TAGS = ['IR', 'Out', 'PUP', 'Sus', 'DNR', 'COV'];
 function volFromMean(pos, mu) { return (POS_CV[pos] || 0.65) * mu + 1.15; }
 
 /* ================= Sleeper weekly projections =================
-   Rotowire lines served through Sleeper: one call per player returns all 18
-   weeks, with the opponent attached and a null entry on the bye. Scored through
+   Rotowire lines served through Sleeper: one call per week returns every player,
+   so free agents are measured with the same yardstick as rostered ones. Scored through
    this league's own scoring settings rather than Sleeper's generic pts_* fields,
    so custom scoring, TE premium and 6-point passing TDs are all respected. */
 function scoreLine(stats) {
@@ -362,6 +369,7 @@ function scoreLine(stats) {
 const WSTATS = { pts: {}, state: {}, inflight: {}, err: {} };           // week -> { playerId: points }, week -> 'ok' | 'fail'
 async function loadWeekStats(week) {
   if (WSTATS.state[week]) return WSTATS.state[week] === 'ok';
+  if (demoOn()) { WSTATS.pts[week] = await demoWeekPoints(week); WSTATS.state[week] = 'ok'; return true; }
   if (WSTATS.inflight[week]) return WSTATS.inflight[week];
   const season = S.season, key = 'wstats2:' + S.leagueId + ':' + season + ':' + week, lid = S.leagueId;
   WSTATS.inflight[week] = (async () => {
@@ -369,7 +377,7 @@ async function loadWeekStats(week) {
       // a finished week's stats do not change, so a saved copy is good for days
       const rec = await idbGet(key);
       if (S.leagueId !== lid) return false;
-      if (rec && rec.d && Date.now() - rec.t < 3 * 86400 * 1000) { WSTATS.pts[week] = rec.d; WSTATS.state[week] = 'ok'; return true; }
+      if (rec && rec.d && isFresh(rec.t, 3 * 86400 * 1000)) { WSTATS.pts[week] = rec.d; WSTATS.state[week] = 'ok'; return true; }
       // Sleeper has served these under more than one address and in more than one shape, so try each in turn
       // and say which one answered (or why none did) rather than reporting a bare failure.
       const urls = [
@@ -409,35 +417,100 @@ async function loadWeekStats(week) {
   })();
   return WSTATS.inflight[week];
 }
-async function loadWeeklyProjections(ids, season, onProgress) {
-  const key = 'wproj:' + season;
-  const rec = await idbGet(key);
-  const FRESH = 6 * 3600 * 1000;
-  const have = (rec && Date.now() - rec.t < FRESH && rec.d) ? rec.d : {};
-  const missing = ids.filter(id => !have[id]);
-  let done = 0;
-  const fetchOne = async (id) => {
-    try {
-      const j = await getJSON(`https://api.sleeper.app/projections/nfl/player/${encodeURIComponent(id)}?season_type=regular&season=${season}&grouping=week`, 1);
-      const out = {};
-      if (j) for (const w in j) {
-        const row = j[w];
-        if (!row || !row.stats) continue;          // null week = bye or no game
-        out[w] = { p: scoreLine(row.stats), o: row.opponent || null, h: row.is_away_team ? 0 : 1 };
-      }
-      have[id] = out;
-    } catch (e) { have[id] = {}; }
-    done++;
-    if (onProgress && done % 12 === 0) onProgress(done, missing.length);
+/* ---- weekly projections ----
+   Saved per scoring system, not per league: two leagues that score alike share a copy, two that do not never can,
+   because what is kept is points already scored through one league's settings. Each week keeps its own age, a request
+   that fails is never written down as an answer, and an old line is used only while nothing newer can be fetched. */
+const PROJ_FRESH = 6 * 3600 * 1000;
+const PROJ_POS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
+/** A short name for this league's scoring: the same settings always give the same one. */
+function scoringSig(settings) {
+  const ss = settings || (S.league && S.league.scoring_settings) || {};
+  const txt = Object.keys(ss).filter(k => +ss[k]).sort().map(k => k + ':' + +ss[k]).join(',');
+  let a = 2166136261, b = 5381;
+  for (let i = 0; i < txt.length; i++) { a = Math.imul(a ^ txt.charCodeAt(i), 16777619); b = (Math.imul(b, 33) + txt.charCodeAt(i)) | 0; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+function projKey(season) { return 'wproj3:' + season + ':' + scoringSig(); }
+/** Is there anything in this stat line to score? A week off comes back with draft positions and nothing else. */
+function hasStatLine(st) {
+  if (!st || typeof st !== 'object') return false;
+  for (const k in st) if (typeof st[k] === 'number' && !/^(adp_|pts_|pos_adp|rank_|gp$)/.test(k)) return true;
+  return false;
+}
+/** One week's projections in either shape Sleeper uses, scored for this league: { playerId: { p, o, h } }. */
+function parseWeekProjections(j) {
+  const out = {};
+  const take = (id, stats, row) => {
+    if (!id || !hasStatLine(stats)) return;
+    out[String(id)] = { p: scoreLine(stats), o: row.opponent || null, h: row.is_away_team === undefined ? null : row.is_away_team ? 0 : 1 };
   };
-  // a rolling pool: the next request starts the moment any one finishes, instead of
-  // waiting for the slowest of a batch of twelve
-  const CONC = 12;
+  if (Array.isArray(j)) j.forEach(r => { if (r) take(r.player_id || (r.player && r.player.player_id), r.stats, r); });
+  else if (j) for (const id in j) { const r = j[id]; if (r) take(id, r.stats && typeof r.stats === 'object' ? r.stats : r, r); }
+  return out;
+}
+/** Everyone's projections for one week in a single request, or null when Sleeper does not answer with any. */
+async function fetchWeekProjections(season, week) {
+  const pos = PROJ_POS.map(p => 'position%5B%5D=' + p).join('&');
+  try {
+    const d = parseWeekProjections(await getJSON(`https://api.sleeper.app/projections/nfl/${season}/${week}?season_type=regular&${pos}`, 2));
+    return Object.keys(d).length ? d : null;
+  } catch (e) { return null; }
+}
+/** One player's whole season, the slower way round. Throws when the request fails. */
+async function fetchPlayerProjections(id, season) {
+  const j = await getJSON(`https://api.sleeper.app/projections/nfl/player/${encodeURIComponent(id)}?season_type=regular&season=${season}&grouping=week`, 1);
+  const out = {};
+  if (j) for (const w in j) {
+    const row = j[w];
+    if (!row || !row.stats) continue;          // null week = bye or no game
+    out[w] = { p: scoreLine(row.stats), o: row.opponent || null, h: row.is_away_team ? 0 : 1 };
+  }
+  return out;
+}
+/** A rolling pool: the next request starts the moment any one finishes, instead of waiting for the slowest of a batch. */
+async function inPool(items, n, job) {
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(CONC, missing.length) }, async () => {
-    while (next < missing.length) await fetchOne(missing[next++]);
-  }));
-  if (missing.length) { try { await idbSet(key, { t: Date.now(), d: have }); } catch (e) { } }
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) await job(items[next++]); }));
+}
+/** Weekly points for every player, rostered or not, as { playerId: { week: { p, o, h } } }.
+ *  Eighteen requests, one a week. If Sleeper will not answer those, `ids` (the rostered players) are asked for one by one. */
+async function loadWeeklyProjections(ids, season, onProgress) {
+  const key = projKey(season), now = Date.now();
+  const rec = (await idbGet(key)) || {};
+  const weeks = rec.weeks || {}, players = rec.players || {};
+  const fresh = (x) => !!x && isFresh(x.t, PROJ_FRESH);
+  const wanted = []; for (let w = 1; w <= 18; w++) if (!fresh(weeks[w])) wanted.push(w);
+  let changed = false, done = 0, bulk = wanted.length < 18;
+  if (wanted.length) {
+    // one week first: it says whether the weekly address works at all before asking for the rest
+    const probe = wanted.includes(S.week) ? S.week : wanted[0];
+    const take = async (w) => {
+      const d = await fetchWeekProjections(season, w);
+      if (d) { weeks[w] = { t: now, d }; changed = true; }
+      done++; if (onProgress) onProgress(done, wanted.length);
+      return !!d;
+    };
+    if (await take(probe)) { bulk = true; await inPool(wanted.filter(w => w !== probe), 6, take); }
+  }
+  const have = {};
+  for (const w in weeks) for (const id in weeks[w].d) (have[id] = have[id] || {})[w] = weeks[w].d[id];
+  const allFailed = wanted.length > 0 && !wanted.some(w => fresh(weeks[w]));
+  let mode = 'weekly';
+  if (!bulk || allFailed) {
+    const missing = ids.filter(id => !fresh(players[id]));
+    done = 0; let ok = 0;
+    await inPool(missing, 12, async (id) => {
+      try { players[id] = { t: now, d: await fetchPlayerProjections(id, season) }; changed = true; ok++; }
+      catch (e) { /* not an answer, so nothing is saved: the next load asks again */ }
+      done++; if (onProgress && done % 12 === 0) onProgress(done, missing.length);
+    });
+    ids.forEach(id => { if (players[id] && Object.keys(players[id].d).length) have[id] = players[id].d; });
+    mode = ok || ids.some(id => fresh(players[id])) ? 'player' : 'saved';
+  }
+  // full only when the weekly answer covers most of the season: that is when "no line" means "not expected to play"
+  S.projInfo = { mode, full: mode === 'weekly' && Object.keys(weeks).length >= 12, at: now };
+  if (changed) await idbSet(key, { weeks, players });
   return have;
 }
 
@@ -531,7 +604,7 @@ async function loadEspnInjuries() {
   const key = 'espninj';
   const rec = await idbGet(key);
   const FRESH = 2 * 3600 * 1000;
-  if (rec && Date.now() - rec.t < FRESH && rec.d && rec.d.n) return { d: rec.d, at: rec.t, state: 'ok' };
+  if (rec && isFresh(rec.t, FRESH) && rec.d && rec.d.n) return { d: rec.d, at: rec.t, state: 'ok' };
   try {
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(() => ctl && ctl.abort(), 8000);

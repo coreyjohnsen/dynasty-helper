@@ -228,9 +228,21 @@ function card(title, note, body, actions) {
       h('span', { style: { flex: '1' } }), actions || null) : null,
     h('div.bd', body));
 }
+/* On a phone a page's secondary cards start as their heading, one tap from open; anywhere wider the card is left alone.
+   `key` remembers the choice until the page is reloaded. */
+const FOLDS = {};
+function foldOnPhone(key, el) {
+  if (!el || !isNarrow()) return el;
+  const open = !!FOLDS[key], hd = el.querySelector('.hd'), title = hd && hd.querySelector('h3');
+  if (!hd) return el;
+  el.classList.add('fold'); el.classList.toggle('folded', !open);
+  hd.appendChild(h('button.btn.sm.foldb', { type: 'button', 'aria-expanded': open ? 'true' : 'false', 'aria-label': (open ? 'Hide ' : 'Show ') + (title ? title.textContent : ''),
+    onclick: () => { FOLDS[key] = !open; render(); } }, open ? 'Hide' : 'Show', ico('chev')));
+  return el;
+}
 function segmented(options, current, onPick) {
   return h('div.seg', options.map(o =>
-    h('button', { class: (o.k === current ? 'on' : ''), onclick: () => onPick(o.k) }, o.label)));
+    h('button', { class: (o.k === current ? 'on' : ''), 'aria-pressed': o.k === current ? 'true' : 'false', onclick: () => onPick(o.k) }, o.label)));
 }
 /* Wraps anything that scrolls sideways so the overflow is visible rather than
    looking like a truncated column. The class is toggled from a measurement, so
@@ -273,6 +285,12 @@ function table(allCols, rows, opts) {
     if (kept) st.key = kept.k;
   }
   const wrap = h('div.scroll-x');
+  // the heading is a real button, so it can be reached and pressed from the keyboard; sorting redraws only this table
+  const sortBy = (c) => {
+    const had = wrap.contains(document.activeElement);
+    st.dir = st.key === c.k ? -st.dir : (c.num === true ? -1 : 1); st.key = c.k; render();
+    if (had) { const b = $$('.thb', wrap).find(x => x.dataset.k === c.k); if (b) b.focus({ preventScroll: true }); }
+  };
   const render = () => {
     clear(wrap);
     let data = rows.slice();
@@ -287,9 +305,10 @@ function table(allCols, rows, opts) {
     const tb = h('table.tbl',
       h('thead', h('tr', cols.map(c => h('th', {
         class: (c.num ? 'num ' : '') + (c.sortable === false ? '' : 'sortable'),
-        title: c.tip || '',
-        onclick: c.sortable === false ? null : () => { st.dir = st.key === c.k ? -st.dir : (c.num === true ? -1 : 1); st.key = c.k; render(); }
-      }, c.h, st.key === c.k ? (st.dir < 0 ? ' ↓' : ' ↑') : '')))),
+        title: c.tip || '', scope: 'col',
+        'aria-sort': c.sortable === false || st.key !== c.k ? null : st.dir < 0 ? 'descending' : 'ascending',
+        onclick: c.sortable === false ? null : () => sortBy(c)
+      }, c.sortable === false ? c.h : h('button.thb', { type: 'button', 'data-k': c.k }, c.h, st.key === c.k ? h('span', { 'aria-hidden': 'true' }, st.dir < 0 ? ' ↓' : ' ↑') : ''))))),
       h('tbody', data.map((r, i) => h('tr', {
         onclick: opts.onRow ? () => opts.onRow(r) : null, style: opts.onRow ? { cursor: 'pointer' } : null,
         class: [opts.rowClass ? opts.rowClass(r) : null, rowMedal(r && r.p && r.p.id ? r.p : r)].filter(Boolean).join(' ') || null
@@ -353,6 +372,8 @@ function lineChart(series, opts) {
   const xs = all.map(p => p.x), ys = all.map(p => p.y);
   let y0 = opts.y0 !== undefined ? opts.y0 : Math.min(...ys), y1 = opts.y1 !== undefined ? opts.y1 : Math.max(...ys);
   if (y1 === y0) { y1 = y0 + 1; }
+  // a line that has barely moved should look like it: `minSpan` is the least the axis may cover
+  if (opts.minSpan && y1 - y0 < opts.minSpan) { const mid = (y0 + y1) / 2; y0 = mid - opts.minSpan / 2; y1 = mid + opts.minSpan / 2; }
   if (opts.y0 === undefined || opts.y1 === undefined) { const padY = (y1 - y0) * 0.10; y0 -= padY; y1 += padY; }
   if (opts.zero) y0 = Math.min(0, y0);
   // padding a series that bottoms out near zero pushes the axis negative, which
@@ -370,12 +391,17 @@ function lineChart(series, opts) {
      chart may name the widest it is willing to be drawn. */
   if (opts.maxW) { g.style.maxWidth = opts.maxW + 'px'; g.style.display = 'block'; g.style.marginInline = 'auto'; }
   const ticks = opts.yTicks || (narrow ? 3 : 4);
-  for (let i = 0; i <= ticks; i++) {
-    const v = y0 + (y1 - y0) * i / ticks, y = Y(v);
+  // if rounding makes two gridlines read the same, use the longer form, and if that repeats too say it once
+  const tickVals = Array.from({ length: ticks + 1 }, (_, i) => y0 + (y1 - y0) * i / ticks);
+  const label = (f) => tickVals.map(v => f ? f(v) : fmt(v, 0)), repeats = (a) => new Set(a).size < a.length;
+  let tickText = label(opts.yFmt); if (opts.yFine && repeats(tickText)) tickText = label(opts.yFine);
+  tickVals.forEach((v, i) => {
+    const y = Y(v);
     g.appendChild(svg('line', { class: 'gl', x1: m.l, x2: W - m.r, y1: y, y2: y }));
+    if (i && tickText[i] === tickText[i - 1]) return;
     const tx = svg('text', { class: 'ax', x: m.l - 7, y: y + 3.5, 'text-anchor': 'end' });
-    tx.textContent = opts.yFmt ? opts.yFmt(v) : fmt(v, 0); g.appendChild(tx);
-  }
+    tx.textContent = tickText[i]; g.appendChild(tx);
+  });
   g.appendChild(svg('line', { class: 'axline', x1: m.l, x2: W - m.r, y1: m.t + ih, y2: m.t + ih }));
   // a reference line at a meaningful y — the coin-flip mark on a win-probability chart
   if (opts.yRule !== undefined && opts.yRule >= y0 && opts.yRule <= y1) {
@@ -614,7 +640,7 @@ function weeklyBars(items, opts) {
       // a genuine zero is a one-pixel sliver, which reads as no data at all —
       // the mark is what tells you it is a zero somebody meant
       if (it.mark) {
-        const t = svg('text', { class: 'ax', x: x + bw / 2, y: m.t + ih - 5, 'text-anchor': 'middle', 'font-size': '8', opacity: .75 });
+        const t = svg('text', { class: 'ax', x: x + bw / 2, y: m.t + ih - 5, 'text-anchor': 'middle', opacity: .85 });
         t.textContent = it.mark;
         g.appendChild(t);
       }
@@ -727,7 +753,7 @@ function depthBars(e, opts) {
       fill: starter ? (opts.colour || 'var(--s1)') : 'var(--surface-3)',
       stroke: starter ? 'none' : 'var(--border)', 'shape-rendering': 'crispEdges'
     }));
-    const lb = svg('text', { class: 'ax', x: x + bw / 2, y: H - 4, 'text-anchor': 'middle', 'font-size': '8.5' });
+    const lb = svg('text', { class: 'ax', x: x + bw / 2, y: H - 4, 'text-anchor': 'middle' });
     lb.textContent = p ? fmt(v, 1) : '—';
     g.appendChild(lb);
     const hit = svg('rect', { x: x, y: m.t, width: bw, height: ih, fill: 'transparent' });

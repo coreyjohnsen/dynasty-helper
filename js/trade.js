@@ -362,6 +362,8 @@ function viewTrade() {
   if (TradeUI.a === TradeUI.b) TradeUI.b = teams.find(t => t.rosterId !== TradeUI.a).rosterId;
   const A = S.teamById[TradeUI.a], B = S.teamById[TradeUI.b];
   const T_OF = { a: A, b: B };
+  // the trays hold assets from the rosters as they are now: anything a hypothetical move has since taken away is dropped
+  [['aOut', A], ['bOut', B]].forEach(([k, T]) => { const have = new Set(assetsOf(T).map(a => a.id)); if (TradeUI[k].some(a => !have.has(a.id))) { TradeUI[k] = TradeUI[k].filter(a => have.has(a.id)); TradeUI.result = null; } });
   const wrap = h('div.tdesk');
 
   const outOf = (w) => TradeUI[w + 'Out'];
@@ -406,6 +408,15 @@ function viewTrade() {
   if (!canRun) { TradeUI.result = null; TradeUI.sig = null; }
   const runBtn = () => h('button.btn.pri.trun', { disabled: !canRun || TradeUI.running, onclick: run },
     TradeUI.running ? h('span', h('span.spin'), ' Simulating...') : !canRun ? 'Add an asset to start' : fresh ? 'Re-evaluate' : 'Evaluate trade');
+  const both = TradeUI.aOut.length > 0 && TradeUI.bOut.length > 0;
+  const applyBtn = () => both ? h('button.btn.sm.tapply', {
+    disabled: TradeUI.running, title: 'Every page recomputes as if this trade had happened. Nothing is sent to Sleeper.',
+    onclick: () => {
+      hypProcessTrade(A, B, TradeUI.aOut, TradeUI.bOut);
+      TradeUI.aOut = []; TradeUI.bOut = []; TradeUI.result = null; TradeUI.st.q = '';
+      go('hypo');
+    }
+  }, ico('flask'), 'Try it across the site') : null;
   const gap = Math.abs(sumA - sumB), overpay = sumA > sumB ? A : B;
   const balanceBody = () => !canRun
     ? [h('div.bal-empty', ico('trade'), h('div', h('b', 'Nothing in the deal yet'), h('div.tiny.muted', 'Add assets to either side and the balance appears here.')))]
@@ -416,7 +427,7 @@ function viewTrade() {
       h('div.tiny.sec.bal-line', f >= 0.995 ? 'Dead even' : `${who(overpay)} ${overpay.rosterId === S.myRosterId ? 'are' : 'is'} sending ${kfmt(Math.round(gap))} more in trade value`)];
   wrap.appendChild(h('div.deal',
     tray('a'),
-    h('div.dealmid', balanceBody(), runBtn(),
+    h('div.dealmid', balanceBody(), runBtn(), applyBtn(),
       h('div.tiny.muted.trun-note', TradeUI.running ? kfmt(TRADE_SIMS) + ' seasons, with and without the trade'
         : fresh ? kfmt(TRADE_SIMS) + ' seasons simulated both ways, same random draws in each'
           : canRun ? kfmt(TRADE_SIMS) + ' simulated seasons, about a second' : '')),
@@ -433,6 +444,14 @@ function viewTrade() {
       picks.map(a => h('button.chip', { onclick: () => setOut(sw, outOf(sw).concat([a])) }, posPill(a.pos), a.name, h('span.tiny.muted', kfmt(Math.round(a.dv)))))));
   }
 
+  // roster spots: informational, since a real league would make someone cut down
+  const spots = S.cfg.activeSpots || 0;
+  if (both && spots) {
+    const active = (T, out, inc) => { const gone = new Set(out.map(a => a.id)); return T.players.filter(p => !gone.has(p.id) && !T.taxi.has(p.id) && !T.ir.has(p.id)).length + inc.filter(a => a.kind === 'player').length; };
+    const over = [[A, TradeUI.aOut, TradeUI.bOut], [B, TradeUI.bOut, TradeUI.aOut]].map(([T, o, i]) => ({ T, n: active(T, o, i) })).filter(x => x.n > spots);
+    if (over.length) wrap.appendChild(h('div.tiny', { style: { color: 'var(--bad-text)', fontWeight: 560 } },
+      over.map(x => `${x.T.name} would carry ${x.n} active players for ${spots} spots and need to cut ${x.n - spots}. `).join('')));
+  }
   if (fresh) wrap.appendChild(tradeResult(TradeUI.result));
 
   /* ---- the roster to choose from ---- */
@@ -453,6 +472,7 @@ function viewTrade() {
   // on a phone the balance and the button ride above the tab bar, so what each tap did stays in view
   if (canRun) wrap.appendChild(dealBar(
     h('b.mono', pct(f, 0)), h('span.bal-v', h('i', { style: { background: verdict[1] } }), verdict[0]), runBtn()));
+  if (isNarrow() && both) wrap.appendChild(h('div.row', { style: { justifyContent: 'center' } }, applyBtn()));
   return wrap;
 }
 function tradeResult(R) {
