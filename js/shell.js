@@ -137,6 +137,7 @@ function settingsMenu() {
   const group = (label, control, note) => h('div',
     h('div.mlbl', label), control, note ? h('div.mnote', note) : null);
   const panel = h('div.menupanel',
+    designGroup(group),
     group('View',
       segmented([{ k: 'simple', label: 'Default' }, { k: 'full', label: 'Detailed' }], S.ui,
         m => { setUiMode(m); render(); }),
@@ -417,7 +418,7 @@ function splash() {
     h('div.sp-demo', h('span.tiny.muted', 'No league to hand?'),
       h('button.btn.sm', { type: 'button', onclick: () => { track('demo-opened', 'Demo league opened', true); bootWithProgress(DEMO_ID); } }, ico('flask'), 'Try the demo league')),
     h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '14px', lineHeight: '1.55' } },
-      'The league ID is the long number in your league URL: sleeper.com/leagues/', h('b', '1234567890123456789'), '/team. Your league data stays in this browser. The site only counts anonymous page visits.')
+      'The league ID is the long number in your league URL: sleeper.com/leagues/', h('b', '1234567890123456789'), '/team. Your league data stays in this browser. The site only counts anonymous page visits. ', designLink())
   )));
   // five well-known faces, each on a club's colour; one that will not load leaves the colour
   const faces = [['4984', 'BUF'], ['7564', 'CIN'], ['9509', 'ATL'], ['6794', 'MIN'], ['4034', 'SF']];

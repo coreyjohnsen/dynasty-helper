@@ -119,6 +119,7 @@ so allow a few minutes before a hard refresh shows the change.
 | `index.html` | Page shell: metadata, then `css/*.css` and `js/*.js` in load order. |
 | `css/` | `tokens` (colours, light and dark) → `components`, `simple`, `responsive` (charts, simulator, draft board, settings, menus) → `layout` (frame, shared pieces) → `pages` (the pages themselves, see **Design**). |
 | `js/` | Classic scripts sharing one global scope, loaded in the order `index.html` lists them: `core` (dom helpers, storage, state) → `values`/`league`/`playoffs`/`simulation` (data and models; `playoffs` holds the bracket, season phase and next-draft order) → `ui`/`shell` (shared widgets, app frame) → one file per page → `share` → `boot`. No build step; order matters because later files use earlier ones. `sim-kernel.js` loads first: it is the random-number generator and the season loop, with no page state or DOM, so the same file also runs inside `sim-worker.js`, which plays simulations off the page's thread (opened from disk, where workers are blocked, the same kernel runs in short slices on the page instead). |
+| `classic/` | The site as it was before the redesign, whole: its own `index.html`, `css/` and `js/` (see **Two designs**). |
 | `fonts/` | Sofia Sans and Sofia Sans Extra Condensed, with their licence. |
 | `scripts/`, `.github/workflows/` | The daily price recorder (see **Value history**) and the test run. Not part of the site. |
 | `tests/`, `package.json` | The tests (see **Tests**). The site itself has no dependencies. |
@@ -162,7 +163,7 @@ npm test
 `tests/unit` checks the lineup optimiser against brute force and the price recorder's safety checks.
 `tests/site` opens the real site in Chromium with every outside request answered by a made-up league
 (`tests/support/league.js`), and draws every page on a desktop and a phone. Nothing reaches the network.
-GitHub runs both on every push.
+`classic.test.js` covers the switch and every page of Classic. GitHub runs both on every push.
 
 ---
 
@@ -195,6 +196,24 @@ sits the detail, on a plain page with hairlines instead of boxes.
   Every page has its own browser title and its own entry in the Back button's history.
 - On a phone, wide strips scroll sideways, Players is split into tabs, and secondary cards start folded
   (`foldOnPhone` in `js/ui.js`).
+
+---
+
+## Two designs
+
+The redesign is the site. The one before it is kept as **Classic**, in `classic/`, and Settings has a switch between
+them (so does the start screen).
+
+- `js/design.js` is the only file both use. It loads first, reads the visitor's choice from their browser, and sends them
+  to the right copy before anything is drawn. The switch keeps the page and the league, and because both copies are
+  served from one address they share the same saved settings and downloads.
+- Links name no design: one opens in whichever the reader has picked, or the new one. `fantasylab.tools/classic/` typed on
+  its own picks Classic.
+- Classic is frozen. Nothing new goes into it, but a wrong number or a change at Sleeper has to be fixed in both `js/`
+  and `classic/js/`. The files with the models (`values`, `league`, `simulation`, `sim-kernel`,
+  `sim-worker`, `value-history`, `demo`) started out identical.
+- Its pages are counted as `/classic/...`, so the visit counter shows whether anyone still uses it. To retire it, delete
+  `classic/`, `js/design.js`, its tag in `index.html`, the two calls to it in `js/shell.js`, and `tests/site/classic.test.js`.
 
 ---
 
