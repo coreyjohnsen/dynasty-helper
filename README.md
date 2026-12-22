@@ -41,8 +41,8 @@ healthy player missing from a week his team plays counts as zero that week.
 
 Responses are cached in the visitor's own browser: the player database for 12
 hours (IndexedDB), weekly projections for 6 hours (IndexedDB), trade values for 4
-hours (localStorage). **Settings → Refresh data** ignores all of it and asks again. The foot of the
-sidebar says when the values and the league were last read.
+hours (localStorage). **Settings → Refresh data** ignores all of it and asks again. The foot of
+the page says when the values and the league were last read.
 
 **Live games.** While This Week or Home is open and in view, scores are read again every minute during a
 game and at most every ten minutes otherwise (`liveTick` in `js/week-helpers.js`). **Recheck** does it at once.
@@ -117,9 +117,9 @@ so allow a few minutes before a hard refresh shows the change.
 | File | Why it's here |
 |---|---|
 | `index.html` | Page shell: metadata, then `css/*.css` and `js/*.js` in load order. |
-| `css/` | `tokens` (colours, themes) → `layout` (shell, cards) → `components` (page-specific parts) → `simple` (Default view, menus, share) → `responsive` (narrow screens) → `gameday` (the look, see **Design**). |
+| `css/` | `tokens` (colours, light and dark) → `components`, `simple`, `responsive` (charts, simulator, draft board, settings, menus) → `layout` (frame, shared pieces) → `pages` (the pages themselves, see **Design**). |
 | `js/` | Classic scripts sharing one global scope, loaded in the order `index.html` lists them: `core` (dom helpers, storage, state) → `values`/`league`/`playoffs`/`simulation` (data and models; `playoffs` holds the bracket, season phase and next-draft order) → `ui`/`shell` (shared widgets, app frame) → one file per page → `share` → `boot`. No build step; order matters because later files use earlier ones. `sim-kernel.js` loads first: it is the random-number generator and the season loop, with no page state or DOM, so the same file also runs inside `sim-worker.js`, which plays simulations off the page's thread (opened from disk, where workers are blocked, the same kernel runs in short slices on the page instead). |
-| `fonts/` | Archivo, upright and italic, with its licence. |
+| `fonts/` | Sofia Sans and Sofia Sans Extra Condensed, with their licence. |
 | `scripts/`, `.github/workflows/` | The daily price recorder (see **Value history**) and the test run. Not part of the site. |
 | `tests/`, `package.json` | The tests (see **Tests**). The site itself has no dependencies. |
 | `CNAME` | Tells GitHub Pages which custom domain serves this repo. |
@@ -168,51 +168,33 @@ GitHub runs both on every push.
 
 ## Design
 
-The theme is a night game: a stadium under lights, with teams and players as trading cards. The picture is kept to
-the top of a page (Home, Rosters, a player, the Simulator's podium and champion, the start screen); everything under
-it is a plain surface, so tables and numbers stay easy to read.
+Every page leads with people: player photos, cut out on the colours of the teams they belong to. Under the picture
+sits the detail, on a plain page with hairlines instead of boxes.
 
-- `js/gameday.js` draws all of it as inline SVG, with no image files: `helmet()` and `teamHelmet()`, `teamTradingCard()`,
-  `stadium()` (sky, lights, grass) and `oddsField()`, which shows win odds as a ball on a field. Every team gets a
-  colour kit of its own from `KITS`; its Sleeper logo, when it has one, goes on the helmet. `playerArt()` stands in
-  wherever a player's photo is missing.
-- `css/gameday.css` styles it and loads last. The type is Archivo (`fonts/`, open licence), served from the site itself:
-  wide italic for names, titles and scores, upright for everything else.
-- Flag yellow (`--flag`) marks one thing at a time: the page you are on, the main button, or your side of a game.
-
-Plain stylesheets in `css/`, loaded in the order **Files** gives and built on the tokens (`:root`) in
-`tokens.css`: a cool neutral surface scale, a night-sky brand used only for chrome (navigation, links,
-focus), and the `--s1...--s8` / `--seq-*` data palette that charts and position
-pills read from, so a chart never changes meaning with the theme. Light, dark and
-*Auto* all resolve through the same tokens.
-
-- **Default** and **Detailed** views are one switch (`data-ui` on the root). Default is
-  roomier with photos; Detailed shows more columns and cards, tighter and without imagery.
-- The menu has twelve entries. Pages that belong together share one and sit under tabs (`subNav` in
-  `js/shell.js`): Standings, Power Rankings, Head to Head and League History under **Rankings**; Hypothetical
-  and Trade History under **Trade Calculator**; GM Scout under **Trade Finder**.
-- Under 900px the sidebar becomes a bottom tab bar (Home · Week · Rosters · Players · Trade ·
-  More), with every page one tap behind **More**. On a phone, Players is split into tabs and secondary
-  cards start folded (`foldOnPhone` in `js/ui.js`).
-- No text is set under 11px. A page redraws whole, so `focusMark`/`focusBack` put keyboard focus back
-  where it was; table headings are buttons and carry `aria-sort`. Every page has its own browser title
-  and its own entry in the Back button's history.
-- **Stadium colour** is one hue (`--hue`, set by `data-accent` on the root) from which the sky, the sidebar, links and
-  focus rings are worked out with `oklch()`. Seven ship (Night game, Royal, Aqua, Kelly, Sunset, Burgundy, Silver);
-  the choice is stored in the visitor's browser. Adding one is a single CSS line plus an entry in `ACCENTS`.
-- **Trade calculator** is laid out as a desk: a matchup bar, two trays showing what each side
-  sends with the balance and the Evaluate button between them, and one shared roster browser
-  (tabs per team, search, position filters, tap to add or remove) below. Results sit directly
-  under the deal. On a phone the balance and button ride above the tab bar.
-- The calculator's parts are shared components (`teamCard`, `matchupBar`, `assetCard`,
-  `deskTray`, `assetBrowser`, `dealBar`) and the same look runs through **Head to Head** (matchup
-  bar and headline hero), **Start / Sit** (compare tray plus a collapsible browser),
-  **Trade Finder** (team card, player picker, two-tray result cards with a balance chip),
-  **Trade History** (a tray per side), the **Hypothetical** page (its waiver and sandbox modes use the
-  same browser) and **Value History** (searchable player picker
-  instead of a long dropdown).
-- Navigation icons are inline SVG (`ICON` in the script); there are no icon fonts and no outside
-  dependencies; the one typeface is served from `fonts/`.
+- **Five places.** Week, Teams, Players, Trade and League run across the top (along the bottom on a phone), and the
+  pages of each sit in a row of tabs under them. `SECTIONS` and `VIEWS` in `js/shell.js` are the whole menu; page keys and addresses
+  are unchanged, so old links still work.
+- `js/look.js` holds the shared pieces. `teamKit()` gives every fantasy team two colours of its own, `clubColor()` the
+  colours of a player's NFL club. `cutout()` and `cutGroup()` place photos, `face()` is the small square one and
+  `mark()` a team's logo or initials; each falls back to initials when its picture will not load. `manTable()` is the
+  one player table every page uses.
+- Colour means a team. `teamVars()` and `setPair()` set the CSS variables for one team or for two facing each other,
+  and `onPage()` moves a colour just far enough to be readable on a light or dark page. Green and red mean only
+  better and worse.
+- `js/week-game.js` draws a game: the two sides, the lineups spot by spot, and who can still decide it. Your Week,
+  All games and Compare share it.
+- A player opens in a panel over the page (`openMan` in `js/player.js`); the full page is one tap further.
+- Stylesheets load in the order **Files** gives. `tokens.css` holds the colours for light and dark; `layout.css` the
+  frame and shared pieces; `pages.css` everything whose class starts with `p-`. The other three are the older parts
+  (charts, simulator, draft board, settings), restyled by the two that load after them.
+- The type is Sofia Sans, with its extra condensed cut for names and big numbers, served from `fonts/` (open licence).
+- **Default** and **Detailed** are one switch (`data-ui` on the root): Detailed adds columns and cards. The colour in
+  Settings (`ACCENTS`) marks your rows and the main buttons; left alone, it is your team's own.
+- No text is set under 11px, apart from initials standing in for a picture. A page redraws whole, so
+  `focusMark`/`focusBack` put keyboard focus back where it was; table headings are buttons and carry `aria-sort`.
+  Every page has its own browser title and its own entry in the Back button's history.
+- On a phone, wide strips scroll sideways, Players is split into tabs, and secondary cards start folded
+  (`foldOnPhone` in `js/ui.js`).
 
 ---
 

@@ -6,7 +6,7 @@
    could I go and get for nothing. */
 /* how many rows a list opens with, and how many more each press adds: fewer on a phone, where every row is a thumb of scrolling */
 const plStep = () => isNarrow() ? 20 : 50, faStep = () => isNarrow() ? 10 : 15;
-const PlayersUI = { q: '', sec: 'rank', moreOpen: false, pos: [], picks: true, limit: plStep(), owner: 'all', faPos: [], faLimit: faStep(), market: 'any', window: 'any' };
+const PlayersUI = { sort: 'dv', q: '', sec: 'rank', moreOpen: false, pos: [], picks: true, limit: plStep(), owner: 'all', faPos: [], faLimit: faStep(), market: 'any', window: 'any' };
 const RANK_POS = ['QB', 'RB', 'WR', 'TE'];
 
 function viewPlayers() {
@@ -73,47 +73,11 @@ function viewPlayers() {
     onclick: () => { set(on.includes(p) ? on.filter(x => x !== p) : on.concat([p])); render(); }
   }, p))));
 
-  const ownerTag = (t) => !t ? h('span.tag.fa', 'FA')
-    : h('span.tiny', { class: t.rosterId === S.myRosterId ? 'mine-own' : '' }, t.rosterId === S.myRosterId ? 'You' : t.short);
-
-  const cols = [
-    { k: 'rk', h: '#', num: true, sort: r => r._pick ? 9999 : overall[r.p.id], f: r => r._pick ? h('span.tiny.muted', '—') : h('b.mono', overall[r.p.id]) },
-    {
-      k: 'name', h: 'Player', sort: r => r._pick ? r.pk.label : r.p.name,
-      f: r => r._pick
-        ? h('div.row.pickrow', { style: { gap: '7px', minWidth: 0 } },
-          h('b', r.pk.season + ' ' + (r.pk.slotLabel || ((ROUND_WORD[r.pk.round] || r.pk.round + 'th')))),
-          r.orig && r.orig.rosterId !== r.holder.rosterId ? h('span.tiny.muted', 'via ' + r.orig.short) : null,
-          h('span.tiny.muted', r.pk.tier ? '· ' + r.pk.tier : ''))
-        : isNarrow()
-          // on a phone the position rides under the name instead of taking a column
-          ? h('div', { style: { minWidth: 0 } },
-            h('div.row', { style: { gap: '6px', minWidth: 0, flexWrap: 'nowrap' } }, pname(r.p, { style: { fontWeight: 580 } }), injuryTag(r.p.injury, r.p)),
-            h('div.row', { style: { gap: '6px', marginTop: '1px', flexWrap: 'nowrap' } }, h('span.tiny.muted', r.p.pos + posRank[r.p.id] + (r.p.team ? ' · ' + r.p.team : '')), marketTags(r.p)))
-          : h('div.row', { style: { gap: '7px', minWidth: 0, flexWrap: 'nowrap' } },
-            pname(r.p, { style: { fontWeight: 580 } }), injuryTag(r.p.injury, r.p), marketTags(r.p))
-    },
-    {
-      k: 'pos', h: 'Pos', prio: isNarrow() ? 2 : 0, sort: r => r._pick ? 'ZZ' : r.p.pos + String(posRank[r.p.id]).padStart(4, '0'),
-      f: r => r._pick ? posPill('PICK') : h('div.row', { style: { gap: '5px', flexWrap: 'nowrap' } }, posPill(r.p.pos), h('span.tiny.mono.muted', r.p.pos + posRank[r.p.id]))
-    },
-    { k: 'team', prio: 2, h: 'NFL', sort: r => r._pick ? '' : (r.p.team || ''), f: r => r._pick ? '' : (isSimple() && r.p.team ? h('span.row', { style: { gap: '5px' } }, teamLogo(r.p.team), h('span.tiny', r.p.team)) : h('span.tiny', r.p.team || 'FA')) },
-    { k: 'age', prio: 2, h: 'Age', num: true, sort: r => r._pick ? 0 : (r.p.age || 0), f: r => r._pick ? '' : (r.p.age ? fmt(r.p.age, 1) : '—') },
-    { k: 'dv', h: 'Value', num: true, sort: r => r.dv, f: r => h('b.mono', kfmt(Math.round(r.dv))) },
-    { k: 'ppg', h: 'Proj/wk', num: true, prio: isNarrow() ? 2 : 0, sort: r => r._pick ? 0 : (r.p.ppg || 0), f: r => r._pick ? '' : fmt(r.p.ppg || 0, 1) },
-    { k: 'trend', prio: 2, h: '30d', num: true, sort: r => r._pick ? 0 : (r.p.trend30 || 0), f: r => r._pick ? '' : (r.p.trend30 ? deltaTag(r.p.trend30, 0) : h('span.flat.tiny', '–')) },
-    { k: 'sig', h: 'Market', num: true, prio: 2, keepSimple: true,
-      tip: 'Where price and production disagree. Three dots is a strong signal, one is mild. Sorts by strength.',
-      sort: r => r._pick ? -1 : (sigs[r.p.id] ? sigs[r.p.id].strength : 0),
-      f: r => { const s = !r._pick && sigs[r.p.id]; return s ? h('span.row', { style: { gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap' } },
-        h('span.tiny', { class: s.kind === 'buy' ? 'up' : 'sec' }, s.kind === 'buy' ? 'Buy' : 'Sell'), pipsOf(s.strength)) : h('span.flat.tiny', '–'); } },
-    isDynasty() && Object.keys(tls).length ? { k: 'tl', h: 'Redraft · Dynasty', num: true, prio: 2, keepSimple: true,
-      tip: 'Where the player ranks by redraft value and by dynasty value. A better redraft rank means the market pays for this season (win now); a better dynasty rank means it pays for the future (rebuild).',
-      sort: r => { const t = !r._pick && tls[r.p.id]; return t ? t.ratio : 1; },
-      f: r => { const t = !r._pick && tls[r.p.id]; return t ? h('span.tiny.mono', { class: t.kind === 'now' ? 'tlnow' : 'tllater' }, `#${t.redRank} · #${t.dynRank}`) : h('span.flat.tiny', '–'); } } : null,
-    { k: 'own', h: 'Roster', sort: r => r._pick ? r.holder.name : (ownerOf[r.p.id] || { name: 'zz' }).name, f: r => r._pick ? ownerTag(r.holder) : ownerTag(ownerOf[r.p.id]) }
-  ];
-
+  const wk = S.phase === 'offseason' ? 0 : nextWeek(), key = { trend30: p => p.trend30 || 0, ppg: p => p.ppg || 0, week: p => wk && !onBye(p, wk) ? pw(p, wk) : 0, age: p => -(p.age || 99), fppg: p => p.fppg || 0 }[PlayersUI.sort];
+  // sorted by anything but value, the list is players only: a pick has no scoring, age or trend to rank
+  const list = key ? players.slice().sort((a, b) => key(b) - key(a)).slice(0, PlayersUI.limit) : shown.map(r => r._pick ? { pos: 'PICK', id: null, name: r.pk.season + ' ' + (r.pk.slotLabel || ROUND_WORD[r.pk.round] || r.pk.round + 'th'), round: r.pk.round, dv: r.dv, _holder: r.holder } : r.p);
+  if (key) shownPlayers = list.length;
+  const order = {}; list.filter(p => p.id).forEach(p => { order[p.id] = key ? null : overall[p.id]; });
   const total = players.length;
   // On a phone six filter groups would sit above the first player, so only the position chips stay in view and the
   // rest open from one button that says how many of them are doing something.
@@ -153,27 +117,25 @@ function viewPlayers() {
       total - shownPlayers > plStep() ? h('button.btn', { onclick: () => { PlayersUI.limit = total; render(); } }, 'Show all ' + total) : null)
     : null;
 
-  wrap.appendChild(card('Player rankings',
-    (isDynasty() ? 'dynasty' : 'redraft') + ' market value for this league\'s format'
-    + (showPicks ? ' · this league\'s own draft picks sit where their value puts them' : '')
-    + ' · showing ' + shownPlayers + ' of ' + total,
-    h('div', { style: { display: 'grid', gap: '12px' } },
-      controls,
-      none || table(cols, shown, { sortKey: PlayersUI.window !== 'any' && isDynasty() ? 'tl' : PlayersUI.market !== 'any' ? 'sig' : 'dv', sortDir: PlayersUI.window === 'later' && isDynasty() ? 1 : -1, rowClass: r => r._pick ? 'pickline' : (ownerOf[r.p.id] && ownerOf[r.p.id].rosterId === S.myRosterId ? 'mineline' : '') }),
-      more)));
+  const top = Object.values(S.index).filter(p => RANK_POS.includes(p.pos) && (p.dv || 0) > 1500).sort((a, b) => (b.trend30 || 0) - (a.trend30 || 0));
+  const wall = (l, title) => el('div.p-mw', el('h2', title), el('div', l.map(p => el('button', { type: 'button', style: { '--c': clubDark(p) }, title: p.name, onclick: () => openMan(p) }, cutout(p), el('span', el('b', lastName(p.name)), diffB(p.trend30, 0))))));
+  const up = top.filter(p => p.trend30 > 0).slice(0, 5), down = top.filter(p => p.trend30 < 0).slice(-5).reverse(), movers = up.length > 2 && down.length > 2 ? el('section.p-movers', wall(up, 'Rising this month'), wall(down, 'Falling this month')) : null;
+  wrap.appendChild(el('section', el('h2', isDynasty() ? 'Dynasty rankings' : 'Season rankings', el('small', shownPlayers + ' of ' + total + (showPicks && !key ? ', with this league\'s draft picks where their value puts them' : ''))),
+    controls, none || h('div', { style: { marginTop: '20px' } }, manTable(list, { rank: order, owner: true, mx: Math.max(1, ...priced.slice(0, 1).map(p => p.dv || 0)), tag: marketTags, sort: { key: key ? PlayersUI.sort : 'dv', set: v => { PlayersUI.sort = v; render(); } } })), more));
+  const finish = () => { const out = h('div.pro'); if (movers && !(fold && PlayersUI.sec !== 'rank')) out.append(movers); wrap.classList.add('p-pad'); out.append(wrap); return out; };
 
   if (!fold) {
     if (isDynasty()) wrap.appendChild(timelineCard(ownerOf));
     wrap.appendChild(waiverCard(ownerOf, me));
-    return wrap;
+    return finish();
   }
   // a phone shows one list at a time: stacked, the three of them ran to a dozen screens
   const secs = [{ k: 'rank', label: 'Rankings' }, { k: 'wire', label: 'Waivers' }].concat(isDynasty() ? [{ k: 'time', label: 'Now / later' }] : []);
   if (!secs.some(x => x.k === PlayersUI.sec)) PlayersUI.sec = 'rank';
   if (PlayersUI.sec === 'wire') wrap.replaceChildren(waiverCard(ownerOf, me));
   else if (PlayersUI.sec === 'time') wrap.replaceChildren(timelineCard(ownerOf));
-  wrap.prepend(h('div.subnav', { role: 'group', 'aria-label': 'List' }, secs.map(x => h('button' + (x.k === PlayersUI.sec ? '.on' : ''), { 'aria-pressed': x.k === PlayersUI.sec ? 'true' : 'false', onclick: () => { PlayersUI.sec = x.k; render(); } }, x.label))));
-  return wrap;
+  wrap.prepend(segmented(secs, PlayersUI.sec, k => { PlayersUI.sec = k; render(); }));
+  return finish();
 }
 
 /** Who the market pays for this season, and who it pays for the long run. */
@@ -193,7 +155,7 @@ function timelineCard(ownerOf) {
         h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, pname(x.p, { face: false, style: { fontWeight: '640' } }), pipsOf(x.t.strength)),
         h('div.tiny.muted', `${x.p.pos}${x.p.posRank || ''} · ${x.p.team || 'FA'}${x.p.age ? ' · ' + fmt(x.p.age, 0) + ' yrs' : ''} · ${x.o ? (mineP ? 'yours' : x.o.name) : 'free agent'}`),
         h('div.tiny.sec.sigwhy', h('span', { class: x.t.kind === 'now' ? 'tlnow' : 'tllater' }, `Redraft #${x.t.redRank}`), ' · ', h('span', { class: x.t.kind === 'now' ? 'tllater' : 'tlnow' }, `Dynasty #${x.t.dynRank}`))),
-      x.o ? h('button.btn.sm', { onclick: () => shopInFinder(x.p.id) }, mineP ? 'Shop him' : 'Get him') : null);
+      x.o ? h('button.btn.sm', { onclick: () => shopInFinder(x.p.id) }, mineP ? 'Offers' : 'Trade for') : null);
   };
   const col = (title, note, list) => h('div.sigcol',
     h('div.sigh', h('b', title), h('span.tiny.muted', note)),
@@ -263,12 +225,12 @@ function waiverCard(ownerOf, me) {
     { k: 'ppg', h: 'Proj/wk', num: true, prio: isNarrow() ? 2 : 0, sort: r => r.ppg || 0, f: r => h('span.mono', fmt(r.ppg || 0, 1)) },
     {
       k: 'add', h: me ? (isNarrow() ? 'Adds' : 'Adds to you') : 'Adds', num: true, sort: r => adds[r.id] || 0,
-      tip: 'Points per week this player would add to your own best starting lineup, right now. Zero means he would sit on your bench.',
+      tip: 'Points per week this player would add to your own best starting lineup, right now. Zero means a seat on your bench.',
       f: r => (adds[r.id] || 0) > 0.05 ? h('b.mono.up', '+' + fmt(adds[r.id], 1)) : h('span.tiny.muted', 'bench')
     },
     fb && fb.mine ? {
       k: 'bid', h: isNarrow() ? 'Bid' : 'Suggested bid', num: true, sort: r => bids[r.id] ? bids[r.id].mid : 0,
-      tip: 'A rule of thumb, not a market read: what this player adds to your lineup over the weeks left, plus (in dynasty) what he is worth long term, as a share of the budget you have left. Raise it for a player other teams clearly need.',
+      tip: 'A rule of thumb, not a market read: what this player adds to your lineup over the weeks left, plus (in dynasty) long-term worth, as a share of the budget you have left. Raise it for a player other teams clearly need.',
       f: r => { const b = bids[r.id]; return b && b.mid > 0 ? h('span.mono', { title: b.why }, '$' + b.lo + (b.hi > b.lo ? '–' + b.hi : '')) : h('span.tiny.muted', '$0'); }
     } : null,
     { k: 'trend', prio: 2, h: '30d', num: true, sort: r => r.trend30 || 0, f: r => r.trend30 ? deltaTag(r.trend30, 0) : h('span.flat.tiny', '–') }

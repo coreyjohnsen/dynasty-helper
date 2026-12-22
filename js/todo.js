@@ -1,6 +1,6 @@
 "use strict";
 /* ================= home: what to do, and what changed =================
-   Two cards near the top of Home. The first turns the week into at most three things to act on: the lineup, the wire and
+   Two lists beside your game. The first turns the week into at most three things to act on: the lineup, the wire and
    one trade. The second says what is different since this browser last had the league open. */
 
 /* ---------- the lineup ---------- */
@@ -64,51 +64,39 @@ function tradeIdea(T) {
 /** Redraw unless someone is in the middle of typing or choosing. */
 function renderQuietly() {
   const a = document.activeElement;
-  if (settingsOpen || shareOpen || moreOpen || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return false;
+  if (settingsOpen || shareOpen || !!MAN.open || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return false;
   render(); return true;
 }
 
-function todoRow(icon, done, title, sub, btn) {
-  return h('div.todo' + (done ? '.ok' : ''), h('span.todo-ic', ico(done ? 'check' : icon)),
-    h('div.todo-b', h('b', title), sub ? h('div.tiny.sec', sub) : null), btn || null);
+/** One line of advice: the faces it is about, what to do, why, and what it is worth. The whole line opens the page for it. */
+function todoRow(faces, title, sub, gain, onclick) {
+  const kids = [faces.length ? el('span.p-fs', faces) : el('span.todo-ic', ico('check')), el('span.p-who', el('b', title), sub ? el('small', sub) : null), gain ? el('b.p-gain', gain) : null];
+  return onclick ? el('button.p-mv', { type: 'button', onclick }, kids) : el('div.p-mv', kids);
 }
 function todoCard(me) {
   if (!me || !['regular', 'playoffs'].includes(S.phase)) return null;
-  const wk = nextWeek(), rows = [];
+  const wk = nextWeek(), rows = [], val = p => onBye(p, wk) ? 0 : pw(p, wk);
   // a hypothetical roster is not the one Sleeper has a lineup for
-  const lu = HYP.on ? null : lineupAdvice(me, wk);
-  if (lu) {
-    const toLineup = h('button.btn.sm', { onclick: () => { LineupUI.team = me.rosterId; LineupUI.week = wk; goView('lineup'); } }, 'Open Start / Sit');
-    if (lu.gain >= 0.3 && lu.swaps.length) {
-      const say = (s) => s.out ? `Start ${s.in.name} over ${s.out.name}` : `Put ${s.in.name} in your empty ${SLOT_LABEL[s.slot] || s.slot} spot`;
-      rows.push(todoRow('lineup', false, say(lu.swaps[0]) + (lu.swaps.length > 1 ? ', and ' + (lu.swaps.length - 1) + ' more' : ''),
-        (lu.swaps.length > 1 ? lu.swaps.slice(1, 3).map(say).join(' · ') + ' · ' : '') + '+' + fmt(lu.gain, 1) + ' projected points in week ' + wk, toLineup));
-    } else rows.push(todoRow('lineup', true, lu.open ? 'Your week ' + wk + ' lineup is set' : 'Your week ' + wk + ' lineup is locked in',
-      lu.open ? 'No change on your roster would add to its projection.' : 'Every starter has kicked off.', null));
-  }
+  const lu = HYP.on ? null : lineupAdvice(me, wk), toLineup = () => { LineupUI.team = me.rosterId; LineupUI.week = wk; goView('lineup'); };
+  if (lu && lu.gain >= 0.3 && lu.swaps.length) lu.swaps.slice(0, 3).forEach(s => rows.push(todoRow([s.out ? face(s.out, '.p-off') : null, face(s.in)].filter(Boolean), 'Start ' + shortName(s.in.name),
+    s.out ? lastName(s.out.name) + (onBye(s.out, wk) ? ' is on bye' : val(s.out) < .5 && s.out.injury ? (/^[A-Z]+$/.test(s.out.injury) ? ' is on ' + s.out.injury : ' is ' + String(s.out.injury).toLowerCase()) : ' is expected to score ' + fmt(val(s.out), 1)) : `Your ${SLOT_LABEL[s.slot] || s.slot} spot is empty`, '+' + fmt(val(s.in) - (s.out ? val(s.out) : 0), 1), toLineup)));
+  else if (lu) rows.push(todoRow([], lu.open ? 'Your lineup is set' : 'Your lineup is locked in', lu.open ? 'No swap would add points' : 'Every starter has kicked off', null, lu.open ? toLineup : null));
   const pu = pickupAdvice(me, wk);
-  if (pu) {
-    const bits = [pu.hole ? 'fills ' + pickupReason(pu.hole.replaced, wk) + ' this week, about ' + fmt(pu.hole.faProj, 1) + ' points' : '+' + fmt(pu.add, 1) + ' points a week to your best lineup',
-      pu.bid ? 'suggested bid $' + pu.bid.lo + (pu.bid.hi > pu.bid.lo ? '–' + pu.bid.hi : '') : null].filter(Boolean);
-    rows.push(todoRow('plus', false, 'Pick up ' + pu.p.name + ' (' + pu.p.pos + (pu.p.team ? ', ' + pu.p.team : '') + ')', bits.join(' · '),
-      h('button.btn.sm', { onclick: () => { PlayersUI.sec = 'wire'; goView('players'); const el = $('#wire'); if (el && !isNarrow()) el.scrollIntoView({ block: 'start' }); } }, 'See the wire')));
-  } else rows.push(todoRow('plus', true, 'Nobody on the wire beats what you have', 'No free agent would crack your best lineup.', null));
+  if (pu) rows.push(todoRow([face(pu.p)], 'Add ' + shortName(pu.p.name), (pu.hole ? 'Fills in for ' + pickupReason(pu.hole.replaced, wk) + ', about ' + fmt(pu.hole.faProj, 1) + ' points' : 'Best free agent for you') + (pu.bid ? ', bid $' + pu.bid.lo + (pu.bid.hi > pu.bid.lo ? '–' + pu.bid.hi : '') : ''),
+    '+' + fmt(pu.hole ? pu.hole.faProj : pu.add, 1), () => { PlayersUI.sec = 'wire'; goView('players'); const w = $('#wire'); if (w && !isNarrow()) w.scrollIntoView({ block: 'start' }); }));
   const deadline = +(S.league.settings || {}).trade_deadline || 0;
   if (!deadline || deadline >= wk) {
     const idea = tradeIdea(me), r = idea.r;
-    if (idea.state === 'busy') rows.push(todoRow('trade', false, 'Looking for a trade...', 'Checking every roster for a deal that helps both sides.', null));
+    if (idea.state === 'busy') rows.push(el('div.p-mv.p-mut', 'Looking for a trade...'));
     else if (r) {
-      const names = (a) => a.map(x => x.name).join(' + '), up = r.myAfter.now - r.myBase.now, long = Math.round(r.myAfter.future - r.myBase.future);
-      const later = isDynasty() && long > 0 && up < 0.05 ? ' · for the years after this one' : '';
-      rows.push(todoRow('trade', false, 'Offer ' + names(r.give) + ' for ' + names(r.get),
-        'with ' + r.partner.name + ' · ' + pct(r.fair, 0) + ' value balance' + later + (Math.abs(up) > 0.05 ? ' · ' + sgn(up, 1) + ' points a week ' + (up < 0 ? 'this season' : 'for you') : ''),
-        h('button.btn.sm', { onclick: () => {
-          TradeUI.a = me.rosterId; TradeUI.b = r.partner.rosterId; TradeUI.aOut = r.give.slice(); TradeUI.bOut = r.get.slice(); TradeUI.result = null; TradeUI.sig = null;
-          goView('trade'); tradeRunAsync();
-        } }, 'Weigh it up')));
+      const names = a => a.map(x => x.kind === 'pick' ? x.name : lastName(x.name)).join(' and '), up = r.myAfter.now - r.myBase.now, faces = r.get.filter(a => a.kind === 'player').slice(0, 2).map(a => face(a.ref));
+      rows.push(todoRow(faces.length ? faces : [face({ pos: 'PICK', round: r.get[0].ref.round })], 'Trade for ' + names(r.get), 'Costs ' + names(r.give) + (up < .05 && isDynasty() && r.myAfter.future > r.myBase.future ? ', for later years' : ''), Math.abs(up) >= .05 ? sgn(up, 1) : null, () => {
+        TradeUI.a = me.rosterId; TradeUI.b = r.partner.rosterId; TradeUI.aOut = r.give.slice(); TradeUI.bOut = r.get.slice(); TradeUI.result = null; TradeUI.sig = null;
+        goView('trade'); tradeRunAsync();
+      }));
     }
   }
-  return card('What to do this week', HYP.on ? 'with your hypothetical changes in effect' : null, h('div.todos', rows));
+  return el('section.todos', el('h2', 'Your moves', el('small', HYP.on ? 'with your what-if changes' : 'points a week')), rows);
 }
 
 /* ---------- since your last visit ---------- */
@@ -149,16 +137,11 @@ function sinceCard(me) {
   if (!me || !S.since || HYP.on) return null;
   const c = sinceChanges(S.since, me); if (!c) return null;
   const days = Math.round((Date.now() - S.since.t) / 864e5);
-  const box = (title, kids) => kids.length ? h('div.since-c', h('div.lbl', title), kids) : null;
-  return card('Since your last visit', days < 1 ? 'earlier today' : days === 1 ? 'yesterday' : days + ' days ago',
-    h('div.since',
-      box('Value moves' + (c.total ? ' · ' + sgn(c.total, 0) + ' overall' : ''), c.moves.slice(0, 5).map(x =>
-        h('div.since-r', posPill(x.p.pos), pname(x.p, { face: false }), h('span', { style: { flex: 1 } }), deltaTag(x.d, 0)))),
-      box('Injuries', c.injuries.slice(0, 5).map(x =>
-        h('div.since-r', posPill(x.p.pos), pname(x.p, { face: false }), h('span', { style: { flex: 1 } }),
-          h('span.tiny', { class: x.now ? 'down' : 'up' }, x.now ? (x.was ? x.was + ' → ' : '') + x.now : 'Healthy again')))),
-      box('Trades in the league', c.trades.slice(0, 3).map(t => h('div.since-t.tiny',
-        t.sides.map((s, i) => [i ? h('span.muted', ' · ') : null, h('b', s.team ? s.team.name : '?'), ' got ' + (s.got.map(a => a.name).join(', ') || 'nothing')])))
-        .concat(c.trades.length ? [h('button.btn.sm', { onclick: () => goView('trades') }, c.trades.length > 3 ? 'See all ' + c.trades.length : 'See the grades')] : []))),
-    h('button.btn.sm', { onclick: () => { LS.set(visitKey(), { base: null, last: visitNow(me) }); S.since = null; render(); } }, 'Got it'));
+  const box = (title, kids) => kids.length ? el('div.since-c', el('h3', title), kids) : null, line = (p, right) => el('div.p-dc', plink(p, face(p), who(p, p.pos + (p.team ? ', ' + p.team : ''))), right);
+  return el('section.since', el('h2', 'Since your last visit', el('small', days < 1 ? 'earlier today' : days === 1 ? 'yesterday' : days + ' days ago')),
+    box('Value' + (c.total ? ', ' + sgn(c.total, 0) + ' in all' : ''), c.moves.slice(0, 5).map(x => line(x.p, diffB(x.d, 0)))),
+    box('Injuries', c.injuries.slice(0, 5).map(x => line(x.p, el('span', { class: x.now ? 'p-dn' : 'p-up' }, x.now ? (x.was ? x.was + ' → ' : '') + x.now : 'Healthy again')))),
+    box('Trades in the league', c.trades.slice(0, 3).map(t => el('p.since-t', t.sides.map((s, i) => [i ? '. ' : null, el('b', s.team ? s.team.name : '?'), ' got ' + (s.got.map(a => a.name).join(', ') || 'nothing')])))
+      .concat(c.trades.length ? [el('button.btn.sm', { type: 'button', onclick: () => goView('trades') }, c.trades.length > 3 ? 'See all ' + c.trades.length : 'See the grades')] : [])),
+    el('button.btn.sm', { type: 'button', onclick: () => { LS.set(visitKey(), { base: null, last: visitNow(me) }); S.since = null; render(); } }, 'Got it'));
 }

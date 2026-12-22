@@ -21,7 +21,7 @@ for (const [name, opts] of [['a desktop', {}], ['a phone', devices['iPhone 13']]
 });
 test('Back and Forward move between pages, and an edited address is followed', async () => {
   const pg = await open(); await load(pg); const view = () => pg.evaluate(() => S.view);
-  await pg.click('.side >> text=Players'); await pg.click('.side >> text=Rosters'); assert.equal(await view(), 'roster');
+  await pg.click('.topnav >> text=Players'); await pg.click('.topnav >> text=Teams'); assert.equal(await view(), 'roster');
   await pg.goBack(); await pg.waitForFunction(() => S.view === 'players');
   await pg.goBack(); await pg.waitForFunction(() => S.view === 'home');
   await pg.goForward(); await pg.waitForFunction(() => S.view === 'players');

@@ -12,9 +12,9 @@
 <meta name="description" content="Live Sleeper dynasty league analysis: rosters, trade calculator, power rankings, season simulation, draft-pick pricing and a hypothetical roster sandbox.">
 <meta name="color-scheme" content="light dark">
 <!-- the two media-matched colours are the fallback; once the page runs it keeps one plain tag in step with the theme and accent -->
-<meta name="theme-color" content="#031d38" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#031d38" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2306213d'/><g transform='translate(32 32) rotate(-6) scale(.86) translate(-32 -32)'><rect x='11' y='5' width='42' height='54' rx='6' fill='%23fff'/><rect x='15' y='9' width='34' height='37' rx='3' fill='%2317406b'/><path d='M15 38h34v5a3 3 0 0 1-3 3H18a3 3 0 0 1-3-3z' fill='%232f8f4e'/><g transform='rotate(-32 32 26)'><path d='M18.500 26C23 18 41 18 45.500 26C41 34 23 34 18.500 26Z' fill='%23a4582a'/><path d='M27 26h10M29.500 23.800v4.400M32 23.800v4.400M34.500 23.800v4.400' stroke='%23fff' stroke-width='1.700' stroke-linecap='round'/></g><rect x='17' y='50' width='30' height='4' rx='2' fill='%23ffc72c'/></g></svg>">
+<meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%231f5fb0'/><g transform='translate(32 32) scale(.74) translate(-32 -32)'><clipPath id='b'><path d='M2 32C14 10 50 10 62 32C50 54 14 54 2 32Z'/></clipPath><g clip-path='url(%23b)' fill='%23fff'><path d='M0 0h11v64H0zM14 0h10v64H14zM27 0h10v24H27zM27 40h10v24H27zM40 0h10v64H40zM53 0h11v64H53z'/></g><path d='M27 29h10v6H27z' fill='%23fff'/></g></svg>">
 <!-- SITE-ONLY: these resolve when hosted; a bare local file just 404s them harmlessly -->
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
@@ -29,13 +29,13 @@
 <meta property="og:image" content="https://fantasylab.tools/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
 <!-- /SITE-ONLY -->
-<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sofia-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/tokens.css">
-<link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/simple.css">
 <link rel="stylesheet" href="css/responsive.css">
-<link rel="stylesheet" href="css/gameday.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/pages.css">
 <!-- Anonymous visit counts (GoatCounter: no cookies, no personal data). The page-load count is switched off because
      this is one page that changes view without reloading; track() in js/core.js reports each view and a few events,
      page names only, never the URL hash, which carries league IDs and trades. -->
@@ -55,7 +55,7 @@
 <script src="js/simulation.js"></script>
 <script src="js/value-history.js"></script>
 <script src="js/ui.js"></script>
-<script src="js/gameday.js"></script>
+<script src="js/look.js"></script>
 <script src="js/shell.js"></script>
 <script src="js/rosters.js"></script>
 <script src="js/power.js"></script>
@@ -78,6 +78,7 @@
 <script src="js/week-analysis.js"></script>
 <script src="js/h2h.js"></script>
 <script src="js/week-helpers.js"></script>
+<script src="js/week-game.js"></script>
 <script src="js/week.js"></script>
 <script src="js/todo.js"></script>
 <script src="js/home.js"></script>

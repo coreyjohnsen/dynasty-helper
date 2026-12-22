@@ -55,43 +55,11 @@ function bindTT(el, htmlFn) {
 
 /* ================= shared bits ================= */
 function posPill(pos) { return h('span.pill.pos-' + (pos || 'NA'), pos || '—'); }
-/* Sleeper hosts a headshot for every rostered player and a logo for every NFL
-   team. Both are decoration: if one fails to load it hides itself and the layout
-   carries on with the initials or the abbreviation it already had. */
-function playerFace(p, opts) {
-  opts = opts || {};
-  const cls = '.face' + (opts.lg ? '.lg' : opts.xs ? '.xs' : opts.sm ? '.sm' : '');
-  const initials = (() => {
-    if (!p) return '—';
-    if (p.pos === 'DEF' || p.pos === 'K') return p.pos;
-    const w = String(p.name || '').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).filter(Boolean);
-    return w.length > 1 ? (w[0][0] + w[w.length - 1][0]).toUpperCase() : (w[0] || '?').slice(0, 2).toUpperCase();
-  })();
-  const stub = () => h('div' + cls, {
-    style: { display: 'grid', placeItems: 'center', fontSize: opts.lg ? '14px' : opts.xs ? '7.5px' : opts.sm ? '8.5px' : '10.5px', fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '.02em' }
-  }, initials);
-  // a medal draws a ring around the face; the ring is the wrapper, so the
-  // headshot and its fallback keep the layout they always had
-  const ring = el => {
-    const m = medalOf(p);
-    return m ? h('span.mring' + (opts.lg ? '.lg' : opts.xs ? '.xs' : opts.sm ? '.sm' : '') + medalCls(p).replace(' medal', '.medal').replace(/ /g, '.'), { title: medalTitle(p) }, el) : el;
-  };
-  if (!/^\d+$/.test(String(p && p.id))) return ring(stub());
-  // a headshot that fails to load is swapped for the initials, so the row keeps
-  // its shape whether or not the image arrives
-  return ring(h('img' + cls, {
-    src: 'https://sleepercdn.com/content/nfl/players/thumb/' + p.id + '.jpg',
-    alt: '', loading: 'lazy',
-    onerror: e => { try { e.target.replaceWith(stub()); } catch (err) { e.target.style.visibility = 'hidden'; } }
-  }));
-}
+/** A player's photo at one of the shared sizes (see face() in js/look.js). */
+function playerFace(p, opts) { opts = opts || {}; return face(p, '.face' + (opts.lg ? '.lg' : opts.xs ? '.xs' : opts.sm ? '.sm' : '')); }
 /** Show that a button's work has started; the page redraws when the result arrives. Only buttons call this, so
  *  it is also where a person asking for a simulation is counted (the Power page starts its own, uncounted). */
 function busyBtn(b) { track('simulation-run', 'Simulation run', true); if (b) { b.disabled = true; b.textContent = 'Simulating...'; } }
-function medalTitle(p) {
-  const m = MEDALS.find(x => x.k === p.medal);
-  return m ? m.label + ' tier: overall #' + (MEDALS.indexOf(m) ? MEDALS[MEDALS.indexOf(m) - 1].upTo + 1 : 1) + '–' + m.upTo + ' by value' : '';
-}
 function teamLogo(abbr) {
   if (!abbr || typeof abbr !== 'string') return null;
   return h('img.tlogo', {
@@ -202,7 +170,7 @@ function teamCell(t, opts) {
         sub ? h('div.tiny.muted', { style: { lineHeight: '1.2' } }, sub) : null));
   }
   return h('div.tm',
-    narrow ? null : (t.avatar ? h('img.avatar', { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.style.visibility = 'hidden' }) : teamFace(t, isSimple() ? 30 : 24)),
+    narrow ? null : teamFace(t, 24),
     h('div', { style: { minWidth: 0 } },
       h('div.nm', { title: t.name + ' · ' + t.owner }, t.name),
       sub ? h('div.tiny.muted', { style: { lineHeight: '1.2' } }, sub) : null)
@@ -313,7 +281,7 @@ function table(allCols, rows, opts) {
       }, c.sortable === false ? c.h : h('button.thb', { type: 'button', 'data-k': c.k }, c.h, st.key === c.k ? h('span', { 'aria-hidden': 'true' }, st.dir < 0 ? ' ↓' : ' ↑') : ''))))),
       h('tbody', data.map((r, i) => h('tr', {
         onclick: opts.onRow ? () => opts.onRow(r) : null, style: opts.onRow ? { cursor: 'pointer' } : null,
-        class: [opts.rowClass ? opts.rowClass(r) : null, rowMedal(r && r.p && r.p.id ? r.p : r)].filter(Boolean).join(' ') || null
+        class: opts.rowClass ? opts.rowClass(r) || null : null
       },
         cols.map(c => h('td', { class: c.num ? 'num' : '' }, c.f ? c.f(r, i) : r[c.k]))))));
     wrap.appendChild(tb);

@@ -28,7 +28,7 @@ function teamFace(T, size) {
   size = size || 32;
   const kit = teamKit(T);
   const e = h('span.tface', {
-    style: { width: size + 'px', height: size + 'px', fontSize: Math.max(9, Math.round(size * 0.36)) + 'px', background: `linear-gradient(135deg,${kit[0]} 0 76%,${kit[1]} 76%)`, color: dark(kit[0]) ? '#fff' : '#0a1420' }
+    style: { width: size + 'px', height: size + 'px', fontSize: Math.max(11, Math.round(size * 0.52)) + 'px', background: kit[0], color: inkOn(kit[0]) }
   }, teamInitials(T));
   if (T.avatar) e.appendChild(h('img', { src: T.avatar, alt: '', loading: 'lazy', onerror: ev => ev.target.remove() }));
   return e;
@@ -130,7 +130,7 @@ function simGameCard(res, a, b) {
     return [h('b', fmt(q(.5), 1)), ' median · ' + fmt(q(.1), 0) + '–' + fmt(q(.9), 0) + ' typical range'];
   };
   const side = (T, r, act, col, right) => h('div.sg-side' + (right ? '.r' : ''),
-    teamHelmet(T, { flip: right }),
+    mark(T, '.p-big'),
     h('div.sg-nm', { title: T.name }, matchupName(T)),
     h('div.sg-pct', { style: { color: col } }, pct(r.weekWin, 0)),
     h('div.tiny.muted', 'proj ' + fmt(r.weekPts, 1)),
@@ -139,7 +139,7 @@ function simGameCard(res, a, b) {
     h('div.row', { style: { justifyContent: 'space-between' } },
       h('b.tiny', 'Week ' + wk + (played ? ' (final)' : '')), isLive ? h('span.tag', { style: { borderColor: CA, color: CA } }, '● live') : null),
     h('div.sg-main', side(A, ra, ga, ra.weekWin >= rb.weekWin ? CA : 'var(--text-muted)', false), h('div.sg-vs', 'vs'), side(B, rb, gb, rb.weekWin > ra.weekWin ? CB : 'var(--text-muted)', true)),
-    oddsField(ra.weekWin, CA, CB),
+    splitBar(ra.weekWin, rb.weekWin, A, B),
     h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '8px', lineHeight: 1.6 } },
       A.short + ': ', dist(ra), h('br'), B.short + ': ', dist(rb))));
 }
@@ -182,20 +182,11 @@ function simWeekView(res) {
   })), { sortKey: 'pts', sortDir: -1 })));
   return wrap;
 }
-/** The three likeliest champions, as cards. */
+/** Every team's title chance as a column, as on the League page but from this run. */
 function simPodium(rows) {
-  const top = rows.slice(0, 3), lead = Math.max(top[0] ? top[0].s.title : 0, 0.0001);
-  // the likeliest champion stands in the middle and a little higher, like a podium
-  return h('div.tpodium.onstage', stadium(), top.map((r, i) => h('div.tpod.t' + (i + 1) + (r.t.rosterId === S.myRosterId ? '.mine' : ''),
-    h('div.tpod-rank', i === 0 ? 'Favourite' : i === 1 ? '2nd' : '3rd'),
-    teamHelmet(r.t),
-    h('div.tpod-nm', { title: r.t.name }, r.t.name),
-    h('div.tpod-pct', pct(r.s.title, 1)),
-    h('div.tpod-lbl', 'to win it all'),
-    h('div.tpod-bar', { 'aria-hidden': 'true' }, h('i', { style: { width: Math.max(4, r.s.title / lead * 100) + '%' } })),
-    h('div.tpod-stats',
-      h('div', h('b', pct(r.s.playoff, 0)), h('span', 'make playoffs')),
-      h('div', h('b', fmt(r.s.wins, 1)), h('span', 'projected wins'))))));
+  const L = rows.slice().sort((a, b) => b.s.title - a.s.title), m = L[0] ? L[0].s.title || 1 : 1;
+  return el('section.p-race.p-inline', el('div.p-rc', { style: { '--n': L.length } }, L.map(r => el('button' + (r.t.rosterId === S.myRosterId ? '.p-me' : ''), { type: 'button', style: Object.assign(teamVars(r.t), { '--h': r.s.title / m }), title: `${r.t.name}: ${pct(r.s.title, 1)} to win it, ${pct(r.s.playoff, 0)} to make the playoffs, ${fmt(r.s.wins, 1)} wins`, onclick: () => toTeam(r.t) },
+    stars(r.t, 1).map(p => cutout(p)), el('span.p-col', el('b', pct(r.s.title, r.s.title > 0 && r.s.title < .1 ? 1 : 0))), el('span.p-cn', r.t.name)))));
 }
 /** Every team as a ranked card — the phone's answer to a nine-column table. */
 function simOutcomeList(rows, res) {

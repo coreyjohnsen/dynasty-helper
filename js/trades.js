@@ -40,10 +40,10 @@ function viewTrades() {
         h('span', { style: { marginLeft: 'auto' } }, gradeChip(s.grade))),
       h('div.tmini-lbl', 'Received · ' + kfmt(Math.round(s.gotValue))),
       // the Default view shows each asset as a card; the Detailed view keeps the compact rows and chips
-      h('div.tmini-items' + (isSimple() ? '.cards' : ''), s.got.length ? s.got.map(a => dealItem(asAsset(a), { compact: true, back: 'trades', value: a.value ? kfmt(Math.round(a.value)) : '—' })) : h('span.tiny.muted', 'nothing')),
+      h('div.tmini-items', s.got.length ? s.got.map(a => dealItem(asAsset(a), { compact: true, back: 'trades', value: a.value ? kfmt(Math.round(a.value)) : '—' })) : h('span.tiny.muted', 'nothing')),
       h('div.tmini-lbl', { style: { marginTop: '10px' } }, 'Gave up · ' + kfmt(Math.round(s.sentValue))),
       isSimple()
-        ? h('div.tmini-items.cards.gave', s.sent.length ? s.sent.map(a => dealItem(asAsset(a), { compact: true, back: 'trades', value: a.value ? kfmt(Math.round(a.value)) : '—' })) : h('span.tiny.muted', 'nothing'))
+        ? h('div.tmini-items.gave', s.sent.length ? s.sent.map(a => dealItem(asAsset(a), { compact: true, back: 'trades', value: a.value ? kfmt(Math.round(a.value)) : '—' })) : h('span.tiny.muted', 'nothing'))
         : h('div', { style: { display: 'grid', gap: '4px' } }, s.sent.length ? s.sent.map(a => assetChip(a, true)) : h('span.tiny.muted', 'nothing')),
       h('div.row', { style: { gap: '12px', borderTop: '1px solid var(--border)', paddingTop: '8px', marginTop: '10px' } },
         h('span.tiny.sec', 'Value ', deltaTag(s.net, 0)),
@@ -62,7 +62,7 @@ function viewTrades() {
           ? h('span.tiny', h('b', tr.winner.team ? tr.winner.team.name : '?'), ' comes out ahead')
           : h('span.tiny.muted', 'too close to call'),
         tr.hyp ? h('button.btn.sm', { onclick: () => { hypUndo(tr.hypId); render(); } }, 'Undo') : null)),
-    h('div.thist', tr.sides.map((s, ix) => sideTray(tr, s, ix))));
+    (() => { const box = h('div.thist', tr.sides.map((s, ix) => sideTray(tr, s, ix))), [a, b] = tr.sides; return a && b && a.team && b.team ? setPair(box, a.team, b.team) : box; })());
 
   // what you have tried as hypotheticals, kept apart from the record and out of every figure below
   if (hyp.length) wrap.appendChild(card('Hypothetical trades', hyp.length + ' tried across the site, newest first · not real, and not counted in any figure on this page',
@@ -85,7 +85,7 @@ function viewTrades() {
 
   wrap.appendChild(card('A note on grades', null, h('div.tiny.sec',
     'Every asset is priced at ', h('b', 'today\'s'), ' market, so these grades are hindsight. They say how a trade looks now, not whether it was a good decision when it was made. '
-    + 'A manager who sold a player before he got hurt will grade badly here and was still right. Need fit is judged against each roster as it stands now, for the same reason.')));
+    + 'A manager who sold a player just before an injury will grade badly here and was still right. Need fit is judged against each roster as it stands now, for the same reason.')));
 
   wrap.appendChild(card('Every completed trade', trades.length + ' in this league, newest first', h('div', { style: { display: 'grid', gap: '10px' } }, trades.map(tradeCard))));
 

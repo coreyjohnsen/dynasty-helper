@@ -645,7 +645,7 @@ function signalBoard(T, shop) {
   const holds = mine.filter(x => x.s.kind === 'buy').sort(rank).slice(0, 3);
   const buys = rows.filter(x => x.o.rosterId !== T.rosterId && x.s.kind === 'buy').sort(rank).slice(0, 6);
   const pips = pipsOf;
-  const rowEl = (x, verb, where) => h('div.sigrow', { class: rowMedal(x.p) },
+  const rowEl = (x, verb, where) => h('div.sigrow',
     isSimple() ? playerFace(x.p) : posPill(x.p.pos),
     h('div.sigmain',
       h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, pname(x.p, { face: false, style: { fontWeight: '640' } }), pips(x.s.strength)),
@@ -690,8 +690,8 @@ function tradeCardRow(r, T, i) {
   const verdict = tradeVerdict(r.fair);
   const tray = (arr, which, title) => h('div.tmini.' + which,
     h('div.tmini-hd', h('span.tray-dot'), h('b', title), h('span.tmini-sum.mono', kfmt(Math.round(sum(arr.map(a => a.dv)))))),
-    h('div.tmini-items' + (isSimple() ? '.cards' : ''), arr.map(a => dealItem(a, { compact: true, back: 'finder', extra: angle(a, which === 'a' ? 'give' : 'get') }))));
-  return h('div.tcard',
+    h('div.tmini-items', arr.map(a => dealItem(a, { compact: true, back: 'finder', extra: angle(a, which === 'a' ? 'give' : 'get') }))));
+  return setPair(h('div.tcard',
     h('div.tc-hd',
       h('div.tc-who',
         h('b.mono.tiny.tc-n', '#' + (i + 1)),
@@ -723,7 +723,7 @@ function tradeCardRow(r, T, i) {
           h('span.v', f.gain > 0.05 ? '+' + f.gain.toFixed(1) + ' pts/wk' : kfmt(Math.round(f.p.dv || 0))))))) : null,
     h('div.tc-deltas',
       effectRow('You', r.myAfter, r.myBase),
-      effectRow(r.partner.name, r.theirAfter, r.theirBase, true)));
+      effectRow(r.partner.name, r.theirAfter, r.theirBase, true))), T, r.partner);
 }
 /** What a deal does to one side: lineup points, future outlook and pick capital, before to after. */
 function effectRow(who, after, before, right) {
