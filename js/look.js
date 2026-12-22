@@ -108,6 +108,8 @@ function mark(t, cls) {
   const box = () => el('span.p-mark' + (cls || ''), { style: teamVars(t), 'aria-hidden': 'true' }, teamInitials(t));
   return t.avatar ? h('img.p-mark' + (cls || ''), { src: t.avatar, alt: '', loading: 'lazy', onerror: e => e.target.replaceWith(box()) }) : box();
 }
+/** The same badge at a size worth looking at: Sleeper's full picture, not its thumbnail. */
+function bigMark(t, cls) { return mark(t.avatar ? Object.assign({}, t, { avatar: t.avatar.replace('/avatars/thumbs/', '/avatars/') }) : t, '.p-big' + (cls || '')); }
 function toTeam(t) { RosterUI.team = t.rosterId; goView('roster'); }
 function teamBtn(t, ...kids) { return el('button.p-tb', { type: 'button', title: t.name + ' · ' + t.owner, onclick: e => { e.stopPropagation(); toTeam(t); } }, mark(t), el('span', t.name), ...kids); }
 /** A player you can press: photo, name, and one line under it. */
@@ -139,9 +141,10 @@ function logBars(p, n) {
 function nextUp(p, n) {
   const all = Object.values(p.wk || {}).map(x => x.p).filter(x => x > 0), usual = all.length ? mean(all) : 0, out = [];
   for (let w = nextWeek(), i = 0; i < n && w <= Math.max(S.regEnd, S.poEnd || 0); w++, i++) {
-    const g = (p.wk || {})[w], bye = !g || onBye(p, w), r = !bye && usual > 3 ? g.p / usual - 1 : 0;
-    out.push(el('span.p-nx' + (bye ? '.p-bye' : r > .05 ? '.p-good' : r < -.05 ? '.p-bad' : ''), { title: bye ? 'Week ' + w + ': bye' : `Week ${w}: ${g.o ? (g.h ? 'home to ' : 'at ') + g.o + ', ' : ''}${fmt(g.p, 1)} expected` },
-      el('i', bye ? 'bye' : g.o ? (g.h ? '' : '@') + g.o : '–'), el('b', bye ? '' : fmt(g.p, 0))));
+    // a hurt player has no projection either, which is not the same as a week off
+    const g = (p.wk || {})[w], off = onBye(p, w), out0 = !off && p.inj && availability(p, w) < .1, bye = off || out0 || !g, r = !bye && usual > 3 ? g.p / usual - 1 : 0;
+    out.push(el('span.p-nx' + (bye ? '.p-bye' : r > .05 ? '.p-good' : r < -.05 ? '.p-bad' : ''), { title: bye ? 'Week ' + w + ': ' + (out0 ? 'out injured' : 'bye') : `Week ${w}: ${g.o ? (g.h ? 'home to ' : 'at ') + g.o + ', ' : ''}${fmt(g.p, 1)} expected` },
+      el('i', out0 ? 'out' : bye ? 'bye' : g.o ? (g.h ? '' : '@') + g.o : '–'), el('b', bye ? '' : fmt(g.p, 0))));
   }
   return el('span.p-nxs', out);
 }
@@ -154,24 +157,26 @@ function strip(vals, mine) {
 }
 
 /* ---- the one player table ----
-   `sort` = {key, set}: headings become buttons. `tag` adds words after a name (starts, taxi, in). */
+   `sort` = {key, set}: headings become buttons. `fit` is the compact one, for a column half a page wide. `tag` adds words after a name (starts, taxi, in). */
 function manTable(list, o) {
   o = o || {};
   const mx = o.mx || Math.max(1, ...list.map(p => p.dv || 0)), wk = S.phase === 'offseason' ? 0 : nextWeek(), left = wk && wk <= Math.max(S.regEnd, S.poEnd || 0), played = S.lastWeek > 0, more = !isSimple();
+  const later = more && isDynasty() && !o.fit, share = more && o.total && !o.fit;
   const th = (k, l, c, tip) => el('th' + (c || ''), Object.assign({ scope: 'col', title: tip || null }, o.sort && k ? { 'aria-sort': o.sort.key === k ? 'descending' : 'none' } : null), o.sort && k ? el('button.thb', { type: 'button', onclick: () => o.sort.set(k) }, l) : l);
   const hurt = p => p.injury ? el('em.p-inj', { title: injuryTitle(p) || p.injury }, isNarrow() ? INJ_SHORT[p.injury] || p.injury : p.injury) : null;
+  const worth = (p, pick) => { const bar = el('span.p-wb', el('i', { style: { width: (p.dv || 0) / mx * 100 + '%', background: pick ? 'var(--ink)' : onPage(clubColor(p), 1.6) } })), v = el('b', p.dv ? kfmt(Math.round(p.dv)) : '–'); return el('td.p-wd', o.fit ? [v, bar] : [bar, v]); };
   const row = (p, i) => {
     const T = o.owner ? p._holder || ownerOfPlayer(p.id) : null, pick = p.pos === 'PICK';
     return el('tr' + (T && T.rosterId === S.myRosterId ? '.p-me' : ''), pick ? null : { onclick: () => openMan(p) },
       el('td.p-nm', (pick ? (...k) => el('span.p-pl', ...k) : (...k) => plink(p, ...k))(o.rank ? el('i.p-rk', o.rank === true ? String(i + 1) : p.id && o.rank[p.id] ? String(o.rank[p.id]) : pick ? '' : String(i + 1)) : null, face(p),
         el('span.p-who', el('b', p.name), el('small', pick ? 'Draft pick' : `${p.pos}${p.posRank || ''}, ${p.team || 'no team'}`, o.tag ? o.tag(p) : null, hurt(p))))),
-      el('td.p-wd', el('span.p-wb', el('i', { style: { width: (p.dv || 0) / mx * 100 + '%', background: pick ? 'var(--ink)' : onPage(clubColor(p), 1.6) } })), el('b', p.dv ? kfmt(Math.round(p.dv)) : '–')),
-      el('td', p.trend30 ? diffB(p.trend30, 0) : el('span.p-mut', pick ? '' : '0')), el('td', el('b', pick ? '' : fmt(p.ppg || 0, 1))),
-      left ? el('td', pick ? '' : onBye(p, wk) ? 'bye' : fmt(pw(p, wk), 1)) : null, played ? el('td.p-gl', pick ? null : logBars(p)) : null, left ? el('td.p-nxh', pick ? null : nextUp(p, 4)) : null,
-      el('td.p-ag', p.age ? String(Math.floor(p.age)) : ''), more && isDynasty() ? el('td', p.fppg ? fmt(p.fppg, 1) : '') : null, more && o.total ? el('td', pct((p.dv || 0) / o.total, 1)) : null,
+      worth(p, pick),
+      el('td.p-k30', p.trend30 ? diffB(p.trend30, 0) : el('span.p-mut', pick ? '' : '0')), el('td', el('b', pick ? '' : fmt(p.ppg || 0, 1))),
+      left ? el('td.p-kw', pick ? '' : onBye(p, wk) ? 'bye' : fmt(pw(p, wk), 1)) : null, played ? el('td.p-gl', pick ? null : logBars(p)) : null, left ? el('td.p-nxh', pick ? null : nextUp(p, 4)) : null,
+      el('td.p-ag', p.age ? String(Math.floor(p.age)) : ''), later ? el('td', p.fppg ? fmt(p.fppg, 1) : '') : null, share ? el('td', pct((p.dv || 0) / o.total, 1)) : null,
       o.owner ? el('td.p-ow', T ? el('span.p-tb', mark(T), el('span', T.name)) : el('span.p-fa', 'Free')) : null);
   };
-  return el('div.p-tw', el('table.p-mt', el('thead', el('tr', el('th.p-nm', { scope: 'col' }, o.head || 'Player'), th('dv', 'Worth', '.p-wd', 'Trade value today'), th('trend30', '30 days', '', 'Change in value over the last 30 days'), th('ppg', 'A week', '', 'Projected points in a usual week, in this league\'s scoring'),
-    left ? th('week', 'Week ' + wk, '', 'Projected points in week ' + wk) : null, played ? th(null, 'Scores so far', '.p-gl') : null, left ? th(null, 'Next up', '.p-nxh') : null, th('age', 'Age', '.p-ag'),
-    more && isDynasty() ? th('fppg', 'In 2-3 yrs', '', 'Age-adjusted projection two to three seasons out') : null, more && o.total ? th(null, 'Of team') : null, o.owner ? th(null, 'Team', '.p-ow') : null)), el('tbody', list.map(row))));
+  return el('div.p-tw' + (o.fit ? '.p-fit' : ''), el('table.p-mt', el('thead', el('tr', el('th.p-nm', { scope: 'col' }, o.head || 'Player'), th('dv', 'Worth', '.p-wd', 'Trade value today'), th('trend30', '30 days', '.p-k30', 'Change in value over the last 30 days'), th('ppg', 'A week', '.p-kp', 'Projected points in a usual week, in this league\'s scoring'),
+    left ? th('week', 'Week ' + wk, '.p-kw', 'Projected points in week ' + wk) : null, played ? th(null, 'Scores so far', '.p-gl') : null, left ? th(null, 'Next up', '.p-nxh') : null, th('age', 'Age', '.p-ag'),
+    later ? th('fppg', 'In 2-3 yrs', '', 'Age-adjusted projection two to three seasons out') : null, share ? th(null, 'Of team') : null, o.owner ? th(null, 'Team', '.p-ow') : null)), el('tbody', list.map(row))));
 }

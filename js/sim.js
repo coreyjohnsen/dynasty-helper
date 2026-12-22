@@ -186,7 +186,7 @@ function simWeekView(res) {
 function simPodium(rows) {
   const L = rows.slice().sort((a, b) => b.s.title - a.s.title), m = L[0] ? L[0].s.title || 1 : 1;
   return el('section.p-race.p-inline', el('div.p-rc', { style: { '--n': L.length } }, L.map(r => el('button' + (r.t.rosterId === S.myRosterId ? '.p-me' : ''), { type: 'button', style: Object.assign(teamVars(r.t), { '--h': r.s.title / m }), title: `${r.t.name}: ${pct(r.s.title, 1)} to win it, ${pct(r.s.playoff, 0)} to make the playoffs, ${fmt(r.s.wins, 1)} wins`, onclick: () => toTeam(r.t) },
-    stars(r.t, 1).map(p => cutout(p)), el('span.p-col', el('b', pct(r.s.title, r.s.title > 0 && r.s.title < .1 ? 1 : 0))), el('span.p-cn', r.t.name)))));
+    stars(r.t, 1).map(p => cutout(p)), el('span.p-col', el('b', pct(r.s.title, r.s.title > 0 && r.s.title < .1 ? 1 : 0))), el('span.p-cn', mark(r.t), el('span', r.t.name))))));
 }
 /** Every team as a ranked card — the phone's answer to a nine-column table. */
 function simOutcomeList(rows, res) {

@@ -24,7 +24,7 @@ function matchHero(g, wk) {
   const live = wk === S.liveWeek, order = tableOrder(), leftN = s => s.leftN + s.liveN, me = S.myRosterId, now = live && weekStarted(wk), over = g.settled || (weekFinished(wk) && wk <= S.lastPlayed);
   const side = (t, s, r) => {
     const top = s.rows.filter(x => x.p).slice().sort((a, b) => b.used - a.used).slice(0, 3).map(x => x.p);
-    return el('div.p-h-side' + (r ? '.p-r' : ''), { style: teamVars(t) }, cutGroup(top), el('div.p-h-txt',
+    return el('div.p-h-side' + (r ? '.p-r' : ''), { style: teamVars(t) }, cutGroup(top), el('div.p-h-txt', bigMark(t, '.p-h-mk'),
       el('button.p-h-nm', { type: 'button', onclick: () => toTeam(t) }, t.name), el('p', S.gamesPlayed ? recordOf(t) + ', ' + ord(order.indexOf(t) + 1) : ord(t.powerRank) + ' in the preseason ranking'),
       el('div.p-h-pts', fmt(now || over ? s.banked : s.total, 1)), el('p.p-h-pr', over ? 'final' : now ? [el('b', fmt(s.total, 1)), ' projected'] : 'projected'),
       now && !over ? el('p.p-h-left', leftN(s) ? leftN(s) + ' still to finish' : 'All done') : null,

@@ -20,7 +20,7 @@
   --text-primary:var(--ink); --text-secondary:var(--ink-2); --text-muted:var(--mut);
   --grid:var(--line); --axis:var(--dim); --border:var(--line); --border-strong:var(--line-2); --div-neutral:var(--soft-2);
   --good-text:var(--up); --bad-text:var(--dn); --brand-fill:var(--me); --brand-soft:color-mix(in srgb,var(--me) 9%,var(--bg));
-  --pad:clamp(16px,2.6vw,40px); --r:6px; --r-sm:4px;
+  --z:1; --wide:1800px; --pad:max(clamp(16px,2.6vw,40px),calc((100vw/var(--z) - var(--wide))/2)); --r:6px; --r-sm:4px;
   --font:"Sofia Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --head:"Sofia Sans Extra Condensed","Arial Narrow","Roboto Condensed",sans-serif;
   --ease:cubic-bezier(.2,.7,.2,1);
@@ -41,6 +41,12 @@
   --good:#2fb56a; --warning:#e6ae35; --serious:#ee8a55; --critical:#f0625c;
   --shadow-lg:0 0 0 1px var(--line-2),0 18px 44px -10px #000;
 }
+
+/* Every page keeps to one width, --wide, and --pad centres it: a coloured panel still runs edge to edge while what is in it
+   lines up. A big monitor gets the same page drawn larger (--z) rather than the same page pulled apart. */
+@media (min-width:1800px){ :root{--z:1.1} }
+@media (min-width:2200px){ :root{--z:1.2} }
+@media (min-width:3000px){ :root{--z:1.4} }
 
 *{box-sizing:border-box}
 html,body{height:100%}

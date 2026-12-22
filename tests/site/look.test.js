@@ -61,3 +61,61 @@ test('the charts keep their lettering in shape when the page is wide', async () 
   });
   assert.ok(k < 0.03, String(k));
 });
+test('the age map has four named quarters, both axes named, and every face in the quarter it belongs to', async () => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 2560, height: 1300 }, { width: 390, height: 800 }]) {
+    const pg = await open({ viewport }); await load(pg);
+    const r = await pg.evaluate(() => {
+      go('roster'); const mid = typicalStarter(), out = { quads: 0, axes: [], wrong: [] };
+      for (const t of S.teams) {
+        const m = ageMap(t); if (!m.classList.contains('p-am')) continue;
+        document.querySelector('.p-am').replaceWith(m);
+        out.quads = m.querySelectorAll('.p-am-q').length; out.axes = Array.from(m.querySelectorAll('.p-am-ax')).map(e => e.textContent);
+        const q = m.querySelector('.p-q4').getBoundingClientRect();
+        m.querySelectorAll('.p-am-p').forEach(b => {
+          const p = t.players.find(x => b.title.startsWith(x.name + ':')), f = b.getBoundingClientRect(), x = f.left + f.width / 2, y = f.top + f.height / 2;
+          if ((p.age >= 27) !== (x > q.left) || (healthyPts(p) >= mid) !== (y < q.top)) out.wrong.push(p.name);
+        });
+      }
+      return out;
+    });
+    assert.deepEqual(r, { quads: 4, axes: ['Age', 'Points a week'], wrong: [] }, 'at ' + viewport.width);
+  }
+});
+test('on a wide screen every page keeps to one width and the roster rows stay short', async () => {
+  const pg = await open({ viewport: { width: 2560, height: 1300 } }); await load(pg);
+  const r = await pg.evaluate(() => {
+    const left = sel => Math.round(document.querySelector(sel).getBoundingClientRect().left), brand = left('.brand'), off = [];
+    for (const [k, sel] of [['home', '.p-lu-h'], ['roster', '.p-ros'], ['players', '.p-pad'], ['standings', '.p-rc'], ['power', '.pagehead'], ['trade', '.p-lists h2, .p-lists h3']]) {
+      go(k); const e = document.querySelector(sel), x = left(sel) + (k === 'players' ? parseFloat(getComputedStyle(e).paddingLeft) * (e.currentCSSZoom || 1) : 0);
+      if (Math.abs(x - brand) > 2) off.push(k + ' ' + (x - brand));
+    }
+    go('roster'); const z = +getComputedStyle(document.documentElement).getPropertyValue('--z');
+    const rows = Array.from(document.querySelectorAll('.p-ros tbody tr')).map(e => e.getBoundingClientRect().height / z), T = Array.from(document.querySelectorAll('.p-ros .p-tw')).map(e => Math.round(e.getBoundingClientRect().left));
+    return { off, tall: Math.max(...rows) > 64, columns: new Set(T).size, wide: document.documentElement.scrollWidth > innerWidth };
+  });
+  assert.deepEqual(r, { off: [], tall: false, columns: 2, wide: false });
+});
+test('a chart still answers the pointer where it is drawn when the page is scaled up', async () => {
+  const pg = await open({ viewport: { width: 2560, height: 1300 } }); await load(pg);
+  await pg.evaluate(() => { StockUI.kind = 'team'; go('power'); }); const g = pg.locator('svg.chart').last(); await g.scrollIntoViewIfNeeded(); const b = await g.boundingBox();
+  const at = { x: b.x + b.width * .7, y: b.y + b.height / 2 }; await pg.mouse.move(at.x, at.y);
+  const t = await pg.locator('.tt.on').boundingBox(); assert.ok(t && Math.abs(t.x - at.x) < t.width + 40 && Math.abs(t.y - at.y) < t.height + 40);
+});
+test('a team shows its picture above its name, and in the title race', async () => {
+  const pg = await open(); await load(pg);
+  const r = await pg.evaluate(() => {
+    const t = S.teamById[S.myRosterId]; go('roster'); const m = document.querySelector('.p-one .p-big').getBoundingClientRect(), h = document.querySelector('.p-one h1').getBoundingClientRect();
+    const src = bigMark(Object.assign({}, t, { avatar: 'https://sleepercdn.com/avatars/thumbs/abc' })).getAttribute('src');
+    go('standings'); return { above: m.bottom <= h.top, src, race: document.querySelectorAll('.p-rc .p-mark').length === S.teams.length };
+  });
+  assert.deepEqual(r, { above: true, src: 'https://sleepercdn.com/avatars/abc', race: true });
+});
+test('a hurt player reads as out, not as on a bye', async () => {
+  const pg = await open(); await load(pg);
+  const r = await pg.evaluate(() => {
+    const w = nextWeek(), p = S.teams.flatMap(t => t.players).find(x => POS4.includes(x.pos) && !onBye(x, w));
+    const q = Object.assign({}, p, { injury: 'IR', inj: { cw: w, kind: 'long', season: true }, wk: {} });
+    return [nextUp(q, 1).textContent, nextUp(Object.assign({}, p), 1).textContent !== 'out'];
+  });
+  assert.deepEqual(r, ['out', true]);
+});

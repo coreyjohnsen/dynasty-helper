@@ -181,7 +181,13 @@ sits the detail, on a plain page with hairlines instead of boxes.
   one player table every page uses.
 - Colour means a team. `teamVars()` and `setPair()` set the CSS variables for one team or for two facing each other,
   and `onPage()` moves a colour just far enough to be readable on a light or dark page. Green and red mean only
-  better and worse.
+  better and worse, or up and down.
+- Every page keeps to one width. `--wide` in `tokens.css` is the most a page may use and `--pad` centres it, so a
+  coloured panel can run edge to edge while its contents line up with everything else. Large monitors get the same page
+  drawn bigger (`--z`), not spread out.
+- A team page opens with `ageMap()`: players by age and scoring, in four named quarters. The lines are age 27 and the
+  league's middle starter, and overlapping faces are moved apart but never into another quarter. The roster below is one
+  compact table a position (`manTable` with `fit`), two side by side where there is room.
 - `js/week-game.js` draws a game: the two sides, the lineups spot by spot, and who can still decide it. Your Week,
   All games and Compare share it.
 - A player opens in a panel over the page (`openMan` in `js/player.js`); the full page is one tap further.
