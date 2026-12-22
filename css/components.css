@@ -363,12 +363,10 @@ table.tbl th.sortable:hover{color:var(--text-primary)}
 .h2hweek{display:flex;gap:10px 18px;align-items:flex-end;flex-wrap:wrap;padding:14px 18px;background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:none}
 
 /* ---- start / sit ---- */
-.slhead{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:stretch}
 .card.collapsible>.tbrowse{border:0;box-shadow:none;background:transparent;border-radius:0}
 .cmpbtn{width:32px;padding:0}
 .cmpbtn svg{width:15px;height:15px}
 .tray-empty.a{--c:var(--s1);display:grid;width:100%}
-@media (max-width:900px){ .slhead{grid-template-columns:minmax(0,1fr)} }
 
 /* ---- trade finder results ---- */
 .dealitem.compact{padding:8px 10px 8px 12px;gap:10px}
@@ -692,55 +690,10 @@ body.imodal-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){ .levdetail{animation:none} .levrow .chev{transition:none} }
 
 /* ---- start / sit: slot cards and the candidate panel ---- */
-.ssgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.ssc{all:unset;box-sizing:border-box;display:grid;gap:8px;padding:11px 12px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface-1);cursor:pointer;min-width:0;transition:border-color .15s,transform .15s,box-shadow .15s;position:relative}
-.ssc:hover{border-color:var(--border-strong);box-shadow:none}
-.ssc:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.ssc.open{box-shadow:0 0 0 1px var(--pc,var(--brand)) inset}
 /* the card's edge is the player's position colour (the same hues as the position pills); the tier lives on the headshot ring */
-.ssc.ssc-QB{--pc:#e34948}.ssc.ssc-RB{--pc:#16a56f}.ssc.ssc-WR{--pc:#2f6df0}.ssc.ssc-TE{--pc:#eb6834}.ssc.ssc-K{--pc:#7d8099}.ssc.ssc-DEF{--pc:#5b46c8}
-.ssc[class*="ssc-"] .ssc-slot{background:var(--pc);color:#fff}
-.ssc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.ssc-slot{font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;background:var(--surface-3);color:var(--text-secondary)}
-.ssc-conf{font-size:13px;font-weight:800;padding:2px 9px;border-radius:var(--r-sm);font-variant-numeric:tabular-nums;border:1px solid var(--border-strong);color:var(--text-secondary)}
-.ssc-conf.hi{color:var(--good-text);border-color:var(--good);background:color-mix(in srgb,var(--good) 10%,transparent)}
-.ssc-conf.mid{color:var(--text-primary);border-color:var(--s4);background:color-mix(in srgb,var(--s4) 12%,transparent)}
-.ssc-conf.lo{color:var(--bad-text);border-color:var(--critical);background:color-mix(in srgb,var(--critical) 8%,transparent)}
-.ssc-conf.solo{font-weight:650;font-size:11px;color:var(--text-muted)}
-.ssc-who{display:flex;gap:10px;align-items:center;min-width:0}
-.ssc-id{min-width:0}
-.ssc-nm{font-weight:680;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ssc-bot{display:flex;align-items:center;gap:8px}
-.ssc-pts{font-variant-numeric:tabular-nums}
-.ssc-pts b{font-size:20px;}
-.ssc-pts span{font-size:13px;color:var(--text-muted)}
-.ssc-bot .chev{margin-left:auto;display:grid;place-items:center;color:var(--text-muted);transition:transform .2s var(--ease)}
-.ssc.open .ssc-bot .chev{transform:rotate(180deg)}
-.ssp{grid-column:1/-1;display:grid;gap:10px;padding:14px;border:1px solid var(--brand);border-radius:var(--r-sm);background:var(--surface-2);animation:rise .25s var(--ease) both}
-.ssp-hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.sspc{display:grid;gap:8px;padding:11px 12px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface-1)}
-.sspc.rec{border-color:color-mix(in srgb,var(--good) 55%,var(--border))}
-.sspc-head{display:flex;gap:10px;align-items:center;min-width:0}
-.sspc-id{flex:1;min-width:0}
-.sspc-rec{border-color:var(--good);color:var(--good-text)}
 .sspc-out{justify-self:start;margin:2px 0 0}
 .sspc-outs{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-top:8px}
 .sspc-o{display:inline-flex;gap:6px;align-items:center}
-.sspc-pct{display:grid;justify-items:end;line-height:1.1}
-.sspc-pct b{font-size:26px;font-variant-numeric:tabular-nums}
-.sspc-pct.lead b{color:var(--brand)}
-.sspc-pct span{font-size:11px;color:var(--text-muted)}
-.sspc-bar{height:6px;border-radius:0;background:var(--surface-3);overflow:hidden}
-.sspc-bar i{display:block;height:100%;border-radius:0;background:var(--me)}
-.sspc-src{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.ssrc{display:grid;justify-items:center;gap:1px;padding:6px 4px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid transparent;min-width:0}
-.ssrc span{font-size:11px;font-weight:700;color:var(--text-muted);white-space:nowrap}
-.ssrc-why{font-style:normal;font-size:11px;color:var(--text-muted);line-height:1.1;text-align:center}
-.ssrc b{font-size:15px;font-variant-numeric:tabular-nums}
-.ssrc.win{border-color:var(--good);background:color-mix(in srgb,var(--good) 10%,var(--surface-2))}
-.ssrc.win b{color:var(--good-text)}
-.ssrc.na b{color:var(--text-muted);font-weight:500}
-.ssrc.avg{background:var(--surface-3)}
 .sstrip{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--border)}
 .sstat{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:650;padding:2px 9px;border-radius:var(--r-sm);border:1px solid var(--border);color:var(--text-secondary);cursor:help}
 .sstat i{font-style:normal;font-size:11px}
@@ -749,14 +702,7 @@ body.imodal-open{overflow:hidden}
 .sstat.loading{color:var(--text-muted)}
 .sstat.off,.sstat.idle{color:var(--text-muted);border-style:dashed}
 @media (max-width:620px){
-  .ssgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .ssc{padding:10px}
-  .ssc-nm{font-size:13px}
-  .sspc-src{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .sspc-pct b{font-size:22px}
 }
-@media (max-width:339px){ .ssgrid{grid-template-columns:minmax(0,1fr)} }
-@media (prefers-reduced-motion:reduce){ .ssp{animation:none} .ssc{transition:none} }
 
 /* ---- start / sit options: float over the page instead of pushing the lineup down ---- */
 .ssdrawer-back{position:fixed;inset:0;z-index:90;background:rgba(5,7,12,.5);animation:fade .18s ease both}
@@ -765,30 +711,17 @@ body.imodal-open{overflow:hidden}
   animation:slidein .24s var(--ease) both}
 .ssdrawer .grab{display:none}
 .ssdrawer-x{position:absolute;top:12px;right:12px;z-index:1}
-.ssdrawer .ssp{padding:0;border:0;background:none;animation:none;padding-right:44px}
-.ssdrawer .ssp-hd{flex-direction:column;gap:4px}
 @keyframes slidein{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @media (max-width:760px){
   .ssdrawer{top:auto;left:0;right:0;width:auto;max-height:86vh;max-height:86dvh;border-left:0;border-top:1px solid var(--border-strong);
     border-radius:0;padding-bottom:calc(28px + env(safe-area-inset-bottom));animation:sheetup .26s var(--ease) both}
   .ssdrawer .grab{display:block;width:40px;height:4px;border-radius:var(--r-sm);background:var(--axis);margin:0 auto 12px}
-  .ssdrawer .ssp{padding-right:0}
-  .ssdrawer .ssp-hd{padding-right:44px}
 }
 @keyframes sheetup{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){ .ssdrawer,.ssdrawer-back{animation:none} }
-.sspc-pct{flex:none;max-width:44%;text-align:right}
-.sspc-pct span{display:block;line-height:1.25}
 
 /* ---- start/sit: simulated odds ---- */
-.ssmatch{display:grid;gap:6px;padding:12px 14px;border-radius:var(--r-sm);background:var(--surface-2)}
-.ssm-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.ssm-top b{font-size:22px;}
-.sspc-odds{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;line-height:1.5}
-.sspc-odds b{color:var(--text-primary)}
-.sspc-odds .up{color:var(--good-text)}
-.sspc-odds .down{color:var(--bad-text)}
 .sspc-insight{padding:9px 12px;border-left:3px solid var(--brand);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface-2);color:var(--text-secondary);line-height:1.55}
 .sspc-insight b{color:var(--text-primary)}
 

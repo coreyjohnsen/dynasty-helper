@@ -303,6 +303,29 @@ Sleeper avatar (a coloured initial when it has none). On a phone the season tabl
 with playoff and title meters, each "game that matters" shows both teams in both worlds side by side,
 and the bracket puts each score under its team's name so three rounds fit side by side. Wide screens keep the tables.
 
+### Start / Sit
+
+Four sources are blended into one number per player (`js/lineup.js`): Sleeper's and ESPN's projections count 3 each, his
+trade value 1 and his last three games 0.5. The best lineup is built from it, and each spot gets a tier against the best
+man left on the bench:
+
+| Tier | When |
+| --- | --- |
+| Must start | a star, or at least 99.5% sure (about 5.5 points ahead) |
+| Strong start | at least 85% sure (about 2 points) |
+| Lean | at least 65% sure (about 1 point) |
+| Toss-up | anything closer |
+
+"Sure" is the chance he is really the better start, given how far projections miss, not the chance he outscores the other
+man in one game. Those are very different: over 5,515 player-weeks of 2024 and 2025 (Sleeper projections, PPR), a man
+projected 5 to 6 points higher scored 5.3 more on average yet finished ahead in only 71% of weeks. The projection's own
+error came out at 0.5 to 1 point a player; `PROJ_ERR` is set to 1.5 to be careful, and grows when the two projections disagree.
+The same data set the weight on recent form: about 7% of the blend helped slightly, 20% made the picks worse.
+
+A **star** is in the better half of the players the league starts at his position, by points a week, and is priced like
+one. He starts whenever he plays unless someone projects more than 3 points higher (`STAR_HOLD`), here and in the weekly
+to-do list. He loses that while he is more likely to miss the week than to play.
+
 ## Age curves
 
 **Value History → Age curves** (`js/outlook.js`) groups every player FantasyCalc prices today by age, or by
