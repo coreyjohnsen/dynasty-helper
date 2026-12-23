@@ -5,6 +5,7 @@
 
 /* ---------- the lineup ---------- */
 /** What is set for `wk` against the best that can still be set. Players whose games have kicked off stay where they are.
+ *  A star is not benched over a small gap (starHeld in lineup.js), as on Start / Sit.
  *  { set, best, gain, swaps: [{ in, out, slot }] }, or null when Sleeper has no lineup to compare with. */
 function lineupAdvice(T, wk) {
   const slots = (S.cfg.rosterPositions || []).filter(x => !['BN', 'IR', 'TAXI'].includes(x));
@@ -20,7 +21,7 @@ function lineupAdvice(T, wk) {
   const free = now.filter(x => !x.player || open(x.player));
   const started = new Set(now.filter(x => x.player).map(x => x.player.id));
   const pool = free.filter(x => x.player).map(x => x.player).concat(activePlayers(T).filter(p => !started.has(p.id) && open(p)));
-  const best = optimalLineup(pool, val, free.map(x => x.slot));
+  const best = optimalLineup(pool, starHeld(val, starRanks(wk)), free.map(x => x.slot));
   const total = (list) => sum(list.map(x => x.player ? val(x.player) : 0));
   const inBest = new Set(best.filter(x => x.player).map(x => x.player.id));
   const outs = free.filter(x => !x.player || !inBest.has(x.player.id)).map(x => x.player);

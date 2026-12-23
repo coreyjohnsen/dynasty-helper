@@ -1,17 +1,18 @@
 "use strict";
-/* ================= Start / Sit odds, from the simulation engine =================
-   Two questions, both answered by playing the week thousands of times with the same
-   scoring model the season simulator uses (gamma-distributed scores, a small bust
-   chance, a team-wide swing):
+/* ================= Start / Sit odds =================
+   Three separate questions:
 
-     1. Slot odds.   How often does each candidate for a slot score the most?
-     2. Win odds.    How often does your team win the week against its real
-                     opponent with each choice, everything else held the same?
+     1. Is it the right call?  How likely is he really the better start, given how far projections miss.
+     2. Score odds.            How often does he actually outscore the other man? One week is mostly noise, so even a
+                               clear start loses this about three times in ten.
+     3. Win odds.              How often does your team win the week against its real opponent with each choice?
 
-   Every candidate for a slot is drawn in the same run, and a swap is scored against
-   the recommended lineup using the same draws, so the difference between two choices
-   is measured cleanly instead of drowning in sampling noise. The generator is seeded
-   from the inputs, so the same screen always shows the same numbers. */
+   The first decides the tiers on the page (callSlots in lineup.js). It was measured on 5,515 player-weeks of 2024 and 2025: a man projected 5.5
+   points higher scored 5.3 more on average, and outscored the other in 71% of weeks. So the projection's own error is
+   small (half a point to a point a player, by regression within each position) and the rest is luck, which says nothing
+   about the choice. PROJ_ERR is set above that on purpose. The other two play the week thousands of times with the
+   season simulator's scoring model. The generator is seeded from the inputs, so a screen always shows the same numbers. */
+const PROJ_ERR = 1.5;
 const SS_SLOT_RUNS = 4000;
 const SS_WEEK_RUNS = 6000;
 const _ssMemo = new Map();
@@ -61,14 +62,14 @@ function ssDraw(d) {
 }
 const ssKeyOf = d => d.zero ? 'z' : d.m.toFixed(2) + '/' + d.sd.toFixed(2) + '/' + d.a.toFixed(3);
 
-/** Slot odds for a list of candidates. Returns, per candidate, the chance he scores the most of the
- *  group and his 10th, 50th and 90th percentile scores. */
+/** Score odds for a list of candidates: per candidate, the chance he scores the most of the group, the chance the first of
+ *  them outscores him, and his 10th, 50th and 90th percentile scores. */
 function ssSlotOdds(cands, dists, salt) {
   const key = 'slot|' + salt + '|' + dists.map(ssKeyOf).join(',');
   return ssMemo(key, () => {
     const n = SS_SLOT_RUNS, k = dists.length;
     seedRng(ssHash(key));
-    const wins = new Float64Array(k), mean_ = new Float64Array(k), samples = dists.map(() => new Float32Array(n));
+    const wins = new Float64Array(k), beat = new Float64Array(k), mean_ = new Float64Array(k), samples = dists.map(() => new Float32Array(n));
     for (let r = 0; r < n; r++) {
       let top = -1, tied = 0;
       const sc = new Array(k);
@@ -76,10 +77,10 @@ function ssSlotOdds(cands, dists, salt) {
         const s = ssDraw(dists[j]); sc[j] = s; samples[j][r] = s; mean_[j] += s;
         if (s > top) { top = s; tied = 1; } else if (s === top) tied++;
       }
-      for (let j = 0; j < k; j++) if (sc[j] === top) wins[j] += 1 / tied;
+      for (let j = 0; j < k; j++) { if (sc[j] === top) wins[j] += 1 / tied; beat[j] += sc[0] > sc[j] ? 1 : sc[0] === sc[j] ? .5 : 0; }
     }
     return {
-      p: Array.from(wins, w => w / n),
+      p: Array.from(wins, w => w / n), beat: Array.from(beat, w => w / n),
       mean: Array.from(mean_, v => v / n),
       q: samples.map(arr => {
         const s = Array.from(arr).sort((a, b) => a - b), at = f => s[clamp(Math.floor(f * (n - 1)), 0, n - 1)];
@@ -89,12 +90,18 @@ function ssSlotOdds(cands, dists, salt) {
   });
 }
 
-/** Round shares to whole percents that add up to exactly 100 (largest remainder). */
-function ssWholePercents(shares) {
-  const raw = shares.map(p => p * 100), floor = raw.map(Math.floor);
-  let left = 100 - sum(floor);
-  raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { floor[i]++; left--; } });
-  return floor;
+/** How far a player's blend may be from what he is really worth this week: the usual miss, and a little more when the two
+ *  projections disagree. Only a little: over the same two seasons (6,727 player-weeks with both), pairs whose projections were
+ *  3 or more apart still delivered about three quarters of the gap between them. */
+function ssCallErr(all) {
+  const a = all.per.sleeper, b = all.per.espn, gap = a !== null && a !== undefined && b !== null && b !== undefined ? (a - b) / 2 : 0;
+  return Math.sqrt(PROJ_ERR * PROJ_ERR + gap * gap / 9);
+}
+/** The chance the first of two men is really the better start: their expected scores `a` and `b`, each off by its own error. */
+function ssCallSure(a, errA, b, errB) {
+  const z = (a - b) / Math.hypot(errA, errB), t = 1 / (1 + .2316419 * Math.abs(z));
+  const tail = .3989423 * Math.exp(-z * z / 2) * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - tail : tail;
 }
 
 /** Win odds for the week against the real opponent, for the lineup as recommended and for every
@@ -169,26 +176,9 @@ function ssWeekOdds(T, wk, plan) {
   });
 }
 
-/* ---- what the odds look like on the page ---- */
-const ssLast = p => (p.name || '').split(' ').slice(-1)[0] || p.name;
-/** Under a candidate: his typical range, whether the sources disagree, and the win chance if he starts. */
-function ssOddsLine(sl, i) {
-  const q = sl.conf.sim.q[i], d = sl.conf.dists[i];
-  const bits = [h('span', 'Typical range ', h('b.mono', fmt(q.lo, 0) + ' to ' + fmt(q.hi, 0)), ' · median ', h('b.mono', fmt(q.mid, 0)))];
-  if (d && !d.zero && d.m > 0 && d.spread / d.m >= 0.2) {
-    bits.push(h('span.tag', { title: 'The sources put him ' + fmt(d.spread, 1) + ' points apart, so his range is widened to match.' }, 'sources disagree'));
-  }
-  const w = sl.winBase === null || sl.winBase === undefined || !sl.odds ? null : (i === 0 ? sl.winBase : sl.odds[i]);
-  if (w !== null && w !== undefined) {
-    const diff = i === 0 ? null : (w - sl.winBase) * 100;
-    bits.push(h('span', 'Win chance ', h('b.mono', pct(w, 1)),
-      diff !== null && Math.abs(diff) >= 0.05 ? h('span.mono', { class: diff > 0 ? 'up' : 'down' }, ' (' + (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) + ')') : null));
-  }
-  return h('div.sspc-odds.tiny.muted', bits);
-}
 /** One sentence on what this slot's call is worth to your odds, and when the answer is not simply "the higher projection". */
 function ssInsight(sl) {
-  if (!sl.conf || sl.winBase === null || sl.winBase === undefined || !sl.odds) return null;
+  if (sl.kind === 'must' || !sl.conf || sl.winBase === null || sl.winBase === undefined || !sl.odds) return null;
   const base = sl.winBase, rec = sl.cands[0];
   const ds = sl.cands.map((p, j) => j === 0 ? 0 : sl.odds[j] - base);
   let best = 0; ds.forEach((d, j) => { if (d > ds[best]) best = j; });
@@ -208,12 +198,4 @@ function ssInsight(sl) {
       : 'Starting ' + rec.name + ' is the better call here: the alternatives cost you ' + pts(-top) + (Math.abs(worst - top) >= 0.001 ? ' to ' + pts(-worst) : '') + ' points of win chance.';
   }
   return h('div.sspc-insight.tiny', h('b', 'For your odds. '), text);
-}
-/** The week's win chance with the recommended lineup, above the slot cards. */
-function ssMatchBar(m, wk) {
-  if (!m) return null;
-  return h('div.ssmatch',
-    h('div.ssm-top', h('span.tiny.muted', (m.live ? 'Win chance right now vs ' : 'Win chance vs ') + m.opp.name), h('b.mono', pct(m.pWin, 1))),
-    h('div.sspc-bar', { 'aria-hidden': 'true' }, h('i', { style: { width: Math.max(2, m.pWin * 100) + '%' } })),
-    h('div.tiny.muted', 'This week played ' + kfmt(m.runs) + ' times with the lineup below against theirs.'));
 }

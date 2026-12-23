@@ -8,18 +8,19 @@
      Last 3    the average of his last three games with a recorded score (injured, bye
                and inactive weeks are skipped)
      Market    the model built from the market price / positional rank
-   The sources are blended into one number per player (a weighted average: the two projections
-   count 3x each and the derived readings 1x). A slot's confidence is then simulated, see
-   lineup-sim.js: each candidate's score is drawn around his blend, wider where the sources
-   disagree, and the percentage is how often he scores the most. */
+   The sources are blended into one number per player, by weight. Each slot then gets a tier: Must start, Strong start, Lean or Toss-up. The tier is
+   how likely that number has the right man (ssCallSure in lineup-sim.js), which is a different
+   thing from how often he outscores the other in a single week; and the best players at their
+   positions are a must whenever they play. */
 const PSRC_LIST = [
   { id: 'sleeper', label: 'Sleeper (Rotowire)', short: 'Sleeper', kind: 'ext', w: 3 },
   { id: 'espn', label: 'ESPN', short: 'ESPN', kind: 'ext', w: 3 },
-  { id: 'form', label: 'Last 3 healthy games', short: 'Last 3', kind: 'form', w: 1 },
+  { id: 'form', label: 'Last 3 healthy games', short: 'Last 3', kind: 'form', w: .5 },
   { id: 'market', label: 'Market model', short: 'Market', kind: 'model', w: 1 }
 ];
 /* Projections are somebody's actual forecast for this week; Last 3 and Market are our own derivations from
-   past scores and trade value. So the two projections carry three times the weight of each derived reading. */
+   past scores and trade value, so they count for less. Three games are mostly luck: over 2024 and 2025 giving them about
+   7% of the blend picked the better man slightly more often than the projection alone, and 20% picked worse. */
 const PSRC = { data: {}, status: {}, pending: {}, espnMap: null, espnScale: {} };
 PSRC_LIST.forEach(x => { PSRC.status[x.id] = { state: 'idle', msg: '', n: 0 }; });
 let _psrcTimer = null;
@@ -234,26 +235,58 @@ function psrcKick(wk, players) {
 }
 
 /* ---- confidence ---- */
-/**
- * For a slot's candidates: each player's score is simulated around the blend of the sources (see
- * lineup-sim.js), and his percentage is how often he scores the most of the group. The shares
- * add to exactly 100. The sources' own picks are kept for display: green marks who each one
- * clearly puts on top, and a near tie backs nobody.
- */
+/** A slot's candidates side by side: what each source says (`rows`), whom it would pick (`leader`; a near tie backs nobody), and
+ *  the scores a week might bring (`dists`, `sim`). */
 function psrcConfidence(cands, wk) {
   const rows = cands.map(p => psrcAll(p, wk));
   const dists = cands.map((p, i) => ssDist(p, wk, rows[i]));
   const sim = ssSlotOdds(cands, dists, cands.map(p => p.id).join('+') + '@' + wk);
-  const pct = ssWholePercents(sim.p);
   // sources that have a number for every candidate can say who they would pick
-  const voters = PSRC_LIST.filter(x => rows.every(r => r.per[x.id] !== null));
-  const backers = cands.map(() => []), leader = {};
-  voters.forEach(x => {
+  const leader = {};
+  PSRC_LIST.filter(x => rows.every(r => r.per[x.id] !== null)).forEach(x => {
     const vals = rows.map(r => r.per[x.id]), top = Math.max(...vals), i = vals.indexOf(top);
-    const next = Math.max(...vals.filter((_, k) => k !== i));
-    if (top - next > 0.05) { backers[i].push(x); leader[x.id] = i; }
+    if (top - Math.max(...vals.filter((_, k) => k !== i)) > 0.05) leader[x.id] = i;
   });
-  return { rows, voters, pct, backers, leader, n: voters.length, dists, sim };
+  return { rows, leader, dists, sim };
+}
+/* ---- the players nobody benches ---- */
+/** A star starts unless someone else projects this many points more. One week's projection is not a reason to sit him. */
+const STAR_HOLD = 3;
+/** id -> his place at his position in points a week, for the stars: the better half of the men this league starts there. Being
+ *  priced like one as well keeps out a backup with one good week coming. A star more likely to miss `wk` than play is left out. */
+function starRanks(wk) {
+  const slots = (S.cfg.rosterPositions || []), out = new Map();
+  POS4.forEach(pos => {
+    const n = Math.ceil((S.teams || []).length * slots.filter(x => x === pos || (pos === 'QB' && x === 'SUPER_FLEX')).length / 2), per = p => p.ppgHealthy || p.ppg || 0;
+    Object.values(S.index).filter(p => p.pos === pos && per(p) > 0).sort((a, b) => per(b) - per(a)).slice(0, n).forEach((p, i) => { if (p.posRank && p.posRank <= n * 2 && availability(p, wk) >= .5) out.set(p.id, i + 1); });
+  });
+  return out;
+}
+/** `val` with the stars held in place. For choosing who starts, never for showing points. */
+function starHeld(val, stars) { return p => { const v = val(p); return v > .05 && stars.has(p.id) ? v + STAR_HOLD : v; }; }
+
+/* ---- the tiers ---- */
+const CALL_WORDS = { must: 'Must start', strong: 'Strong start', lean: 'Lean', toss: 'Toss-up', solo: 'Only option', swap: 'Change it', locked: 'Locked in' };
+const CALL_STEPS = { must: 4, strong: 3, lean: 2, toss: 1 };
+/** The tier for a man who is `sure` (0 to 1) to be the better start, and may be a star. */
+function callTier(sure, star) { return star || sure >= .995 ? 'must' : sure >= .85 ? 'strong' : sure >= .65 ? 'lean' : 'toss'; }
+/** Give each slot its tier, and the bench player it was weighed against. Two slots are never told to bring in the same man. */
+function callSlots(plan, wk, stars) {
+  const val = p => p ? consensusPts(p, wk) : 0, held = starHeld(p => val(p), stars), hold = p => p ? held(p) : 0, taken = new Set();
+  const against = (sl, a) => { sl.alt = a; sl.edge = a ? val(sl.rec) - val(a) : null; };
+  plan.forEach(sl => { against(sl, (sl.rec ? sl.cands[1] : sl.cands[0]) || null); sl.star = sl.rec && val(sl.rec) > .05 ? stars.get(sl.rec.id) || 0 : 0; });
+  // in the week being played the man in the slot is whoever was set, who may not be the best one left
+  const better = (sl, p) => val(p) - val(sl.rec) > .5 && hold(p) - hold(sl.rec) > .5;
+  plan.filter(sl => !sl.locked && sl.alt && better(sl, sl.alt)).sort((a, b) => a.edge - b.edge).forEach(sl => {
+    const a = (sl.rec ? sl.cands.slice(1) : sl.cands).find(p => !taken.has(p.id) && better(sl, p));
+    if (a) { taken.add(a.id); against(sl, a); sl.kind = 'swap'; } else against(sl, null);
+  });
+  plan.forEach(sl => {
+    const err = p => ssCallErr(psrcAll(p, wk));
+    sl.sure = sl.rec && sl.alt && !sl.locked && sl.kind !== 'swap' ? ssCallSure(val(sl.rec), err(sl.rec), val(sl.alt), err(sl.alt)) : null;
+    sl.kind = sl.locked ? 'locked' : sl.kind || (sl.star ? 'must' : sl.sure === null ? 'solo' : callTier(sl.sure, false));
+  });
+  return plan;
 }
 
 /* ---- the slots ---- */
@@ -270,9 +303,9 @@ function slotNames(slots) {
 function startSitPlan(T, wk) {
   const act = activePlayers(T);
   const live = wk === S.liveWeek;
-  const val = p => consensusPts(p, wk);
+  const val = p => consensusPts(p, wk), stars = starRanks(wk);
   // in the week being played the lineup is whatever was set, and a game that has started can no longer be changed
-  const lineup = live ? liveLineupSlots(T, wk, true) : optimalLineup(act, val);
+  const lineup = live ? liveLineupSlots(T, wk, true) : optimalLineup(act, starHeld(val, stars));
   const names = slotNames(lineup);
   const chosen = new Set(lineup.filter(s => s.player).map(s => s.player.id));
   const open = p => !live || livePlayerState(p, wk) === 'upcoming';
@@ -291,80 +324,63 @@ function startSitPlan(T, wk) {
   const match = ssWeekOdds(T, wk, plan);
   plan.forEach((sl, i) => { sl.odds = match && match.bySlot[i] ? match.bySlot[i] : null; sl.winBase = match ? match.pWin : null; });
   plan.match = match;
-  return plan;
+  return callSlots(plan, wk, stars);
 }
 
-const LineupUI = { drawerY: 0, team: null, week: null, compare: [], openKey: null, browseOpen: undefined, st: { q: '', pos: 'all', limit: 30 } };
-/* ---- the slot cards ---- */
-function confChip(conf, i) {
-  if (!conf) return h('span.ssc-conf.solo', 'only option');
-  const pct = conf.pct[i];
-  const cls = pct >= 70 ? '.hi' : pct >= 55 ? '.mid' : '.lo';
-  return h('span.ssc-conf' + cls, { title: pct + '% chance he scores the most of these players. ' + backedBy(conf, i, true) }, pct + '%');
-}
-/** Which sources clearly put him on top, in words. */
-function backedBy(conf, i, long) {
-  if (!conf.n) return long ? 'no source covers every candidate, so this rests on the average alone' : 'by average';
-  const b = conf.backers[i];
-  if (!b.length) return long ? 'no voting source puts him clearly on top' : 'no clear backer';
-  const who = b.length === conf.n && conf.n > 2 ? 'all ' + conf.n + ' sources' : b.map(x => x.short).join(' + ');
-  return (long ? 'Put on top by ' : 'backed by ') + who;
-}
+const LineupUI = { drawerY: 0, team: null, week: null, compare: [], openKey: null, browseOpen: false, st: { q: '', pos: 'all', limit: 30 } };
+/* ---- the slots, one line each ---- */
 function srcValue(v) { return v === null || v === undefined ? '—' : fmt(v, 1); }
-function slotCard(sl, wk, open, onToggle) {
-  const p = sl.rec;
-  const cons = p ? (sl.locked ? pwShown(p, wk) : consensusPts(p, wk)) : 0;
-  const opp = p ? (onBye(p, wk) ? 'BYE' : pwOpp(p, wk)) : null;
-  return h('button.ssc' + (open ? '.open' : '') + (p && /^[A-Z]+$/.test(p.pos) ? '.ssc-' + p.pos : ''), { onclick: onToggle, 'aria-expanded': open ? 'true' : 'false', 'aria-label': sl.name + (p ? ': ' + p.name : ': nobody') },
-    h('div.ssc-top', h('span.ssc-slot', sl.name), p ? (sl.locked ? h('span.ssc-conf.solo', { title: 'his game has started, so this slot can no longer be changed' }, ico('lock'), 'locked') : confChip(sl.conf, 0)) : null),
-    p ? h('div.ssc-who', playerFace(p),
-      h('div.ssc-id', h('div.ssc-nm', p.name),
-        h('div.tiny.muted', [p.pos, p.team || 'FA', opp ? (opp === 'BYE' ? 'BYE' : (/^@|vs/.test(opp) ? opp : 'vs ' + opp)) : null].filter(Boolean).join(' · '))))
-      : h('div.ssc-who', h('span.muted.tiny', 'nobody eligible')),
-    p ? h('div.ssc-bot', h('span.ssc-pts', h('b', fmt(cons, 1)), h('span', sl.locked ? ' pts' : ' proj')), sl.locked ? liveBadge(p, wk) : injuryTag(p.injury, p), h('span.chev', ico('chev'))) : null);
+function slotRow(sl, wk, open, onToggle) {
+  const p = sl.rec, a = sl.alt, pts = p ? (sl.locked ? pwShown(p, wk) : consensusPts(p, wk)) : 0;
+  const versus = sl.kind === 'locked' ? liveBadge(p, wk) : !a && !sl.star ? el('span.p-mut', p ? 'Nobody else can play here' : 'Nobody can play here')
+    : sl.star && sl.kind === 'must' ? el('span', el('b', ord(sl.star) + ' ' + p.pos), ' in points a week') : [face(a), el('span', sl.kind === 'swap' ? ['Start ', el('b', shortName(a.name)), ' instead'] : ['over ', el('b', shortName(a.name))])];
+  return el('button.sl-r.sl-' + sl.kind + (open ? '.sl-on' : ''), { type: 'button', onclick: onToggle, 'aria-expanded': String(!!open), 'aria-label': sl.name + ': ' + (p ? p.name : 'nobody') + ', ' + CALL_WORDS[sl.kind].toLowerCase() + (sl.kind === 'swap' ? ', start ' + a.name + ' instead' : '') },
+    el('span.pill.sl-s.pos-' + (p ? p.pos : 'NA'), sl.name),
+    el('span.sl-m', p ? face(p) : null, el('span.p-who', el('b', p ? p.name : 'Empty'), el('small', p ? [gameWord(p, wk), p.injury ? [' ', injuryTag(p.injury, p)] : null] : 'no one set'))),
+    el('span.sl-p', el('b', fmt(pts, 1)), el('small', sl.locked ? 'points' : 'projected')),
+    el('span.sl-v', versus, a && !sl.locked && !sl.star ? el('b.sl-e', sgn(sl.kind === 'swap' ? -sl.edge : sl.edge, 1)) : null),
+    el('span.sl-c', el('em', CALL_WORDS[sl.kind]), CALL_STEPS[sl.kind] ? el('u', { 'aria-hidden': 'true' }, [1, 2, 3, 4].map(i => el(i <= CALL_STEPS[sl.kind] ? 'i.sl-in' : 'i'))) : null));
 }
 function outToggle(p, wk) {
-  const out = ruledOut(p, wk), man = (LS.get('ssout', {}) || {})[wk + ':' + p.id] !== undefined;
+  const out = ruledOut(p, wk);
   return h('button.btn.sm.sspc-out', { type: 'button', title: out ? 'Count him as playing again' : 'Treat him as not expected to play: every source counts him as 0',
     onclick: e => { e.stopPropagation(); setRuledOut(p, wk, !out); render(); } },
-    out ? (man ? 'Mark as playing' : 'Expected out: mark as playing') : 'Mark as out');
+    out ? 'Mark as playing' : 'Mark as out');
+}
+/** The call in words: why this tier, and why even a good call can lose on the day. */
+function callWords(sl) {
+  const p = sl.rec, a = sl.alt, top = sl.star ? p.name + ' is ' + ord(sl.star) + ' among all ' + p.pos + 's in points a week, so he starts whenever he plays.' : '';
+  if (!a) return top || (p ? 'Nobody else on this roster can play here.' : 'Nobody on this roster can play here.');
+  if (!p) return a.name + ' is the best man left for this empty spot.';
+  if (sl.kind === 'swap') return a.name + ' projects ' + fmt(-sl.edge, 1) + ' more than ' + p.name + ', and there is still time to change it.';
+  const by = Math.abs(sl.edge) < .05 ? 'Level with ' + a.name + ' on projection.' : 'Projected ' + fmt(Math.abs(sl.edge), 1) + (sl.edge < 0 ? ' less than ' : ' more than ') + a.name + '.';
+  if (top) return top + ' ' + by;
+  if (sl.kind === 'toss') return by + ' That is too close for projections to settle, so go with your gut.';
+  const b = sl.conf && sl.conf.sim.beat[sl.cands.indexOf(a)], often = b === undefined ? '' : ' Any one week is noisy, so expect him to outscore ' + lastName(a.name) + ' about ' + Math.round(b * 100) + ' times in 100.';
+  return by + ' ' + (sl.kind === 'must' ? 'There is no real case for benching him.' : 'About ' + Math.round(sl.sure * 100) + '% sure he is the better start.') + often;
 }
 function slotPanel(sl, wk) {
-  if (sl.locked) return h('div.ssp', { role: 'region', 'aria-label': sl.name + ' locked' },
-    h('div.ssp-hd', h('b', sl.name + ' (locked in)'), h('span.tiny.muted', sl.rec.name + '\'s game has started, so nothing here can change any more.')));
-  const conf = sl.conf;
-  const srcs = PSRC_LIST;
-  const rowFor = (p, i) => {
-    const all = conf ? conf.rows[i] : psrcAll(p, wk);
-    const opp = onBye(p, wk) ? 'BYE' : pwOpp(p, wk);
-    const lead = conf && conf.pct[i] === Math.max(...conf.pct);
-    return h('div.sspc' + (i === 0 ? '.rec' : ''),
-      h('div.sspc-head',
-        playerFace(p, { sm: true }),
-        h('div.sspc-id', h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, pname(p, { face: false, style: { fontWeight: 650 } }), injuryTag(p.injury, p), i === 0 ? h('span.tag.sspc-rec', 'recommended') : null),
-          h('div.tiny.muted', [p.pos + (p.posRank || ''), p.team || 'FA', opp ? (opp === 'BYE' ? 'BYE' : (/^@|vs/.test(opp) ? opp : 'vs ' + opp)) : null].filter(Boolean).join(' · '))),
-        conf && !ruledOut(p, wk) ? h('div.sspc-pct', { class: lead ? 'lead' : '', title: backedBy(conf, i, true) }, h('b', conf.pct[i] + '%'), h('span', sl.cands.length === 2 ? 'to outscore ' + ((sl.cands[1 - i].name.split(' ').slice(-1)[0]) || 'him') : 'to score the most')) : ruledOut(p, wk) ? h('div.sspc-pct', h('b', 'Out'), h('span', 'not expected to play')) : h('div.sspc-pct', h('b', fmt(all.cons || 0, 1)), h('span', 'proj'))),
-      outToggle(p, wk),
-      conf ? h('div.sspc-bar', { 'aria-hidden': 'true' }, h('i', { style: { width: Math.max(2, conf.pct[i]) + '%' } })) : null,
-      conf && !ruledOut(p, wk) ? ssOddsLine(sl, i) : null,
-      h('div.sspc-src', srcs.map(x => {
-        const v = all.per[x.id];
-        const voting = conf && conf.voters.includes(x);
-        const wins = voting && conf.leader[x.id] === i;
-        const note = v === null ? (x.id === 'espn' ? (espnWhy(p, wk).startsWith('Sleeper has no') ? 'no ESPN id' : 'no line') : null)
-          : null;
-        return h('div.ssrc' + (v === null ? '.na' : '') + (wins ? '.win' : ''), { title: x.label + ' (counts ' + x.w + '×)' + (v === null ? ' has no number for him' + (x.id === 'espn' ? ': ' + espnWhy(p, wk) : '') : wins ? ' (its pick)' : '') }, h('span', x.short), h('b', srcValue(v)), note ? h('em.ssrc-why', note) : null);
-      }).concat([h('div.ssrc.avg', { title: 'weighted blend of the sources that have a number for him (Sleeper and ESPN count 3×, Last 3 and Market 1×)' }, h('span', 'Blend'), h('b', srcValue(all.cons)))])));
+  const conf = sl.conf, p0 = sl.rec || sl.alt, q = conf ? conf.sim.q : [], mx = Math.max(20, ...q.map(x => x.hi)) * 1.04, at = v => clamp(v / mx * 100, 0, 100) + '%';
+  const head = el('div.sl-h', { style: { '--t': p0 ? clubDark(p0) : 'var(--soft-2)', '--ti': '#fff' } }, p0 ? cutout(p0, null, true) : null, el('div', el('span', sl.name), el('h2', sl.rec ? sl.rec.name : 'Empty'), el('p', CALL_WORDS[sl.kind])));
+  if (sl.locked) return el('div.sl-d', { role: 'region', 'aria-label': sl.name + ' locked' }, head, el('p.sl-w', 'His game has started, so this spot can no longer change.'));
+  const row = (p, i) => {
+    const all = conf ? conf.rows[i] : psrcAll(p, wk), out = ruledOut(p, wk), w = sl.winBase === null || sl.winBase === undefined || !sl.odds || !sl.rec ? null : i ? sl.odds[i] : sl.winBase;
+    const d = conf && conf.dists[i], split = d && !d.zero && d.spread / d.m >= .2;
+    return el('div.sl-k' + (i === 0 && sl.rec ? '.sl-rec' : ''),
+      el('div.sl-kh', plink(p, face(p), who(p, [gameWord(p, wk), p.injury ? [' ', injuryTag(p.injury, p)] : null], true)), el('span.sl-kp', el('b', out ? 'Out' : srcValue(all.cons)), out ? null : el('small', 'projected'))),
+      conf && !out ? el('div.sl-g', { role: 'img', 'aria-label': `Usually between ${fmt(q[i].lo, 0)} and ${fmt(q[i].hi, 0)}, ${srcValue(all.cons)} expected` }, el('i', { style: { left: at(q[i].lo), width: 'calc(' + at(q[i].hi) + ' - ' + at(q[i].lo) + ')' } }), el('b', { style: { left: at(all.cons || 0) } }), el('small', { style: { left: at(q[i].lo) } }, fmt(q[i].lo, 0)), el('small', { style: { left: at(q[i].hi) } }, fmt(q[i].hi, 0))) : null,
+      el('div.sl-src', PSRC_LIST.map(x => {
+        const v = all.per[x.id], pick = conf && conf.leader[x.id] === i;
+        return el('span' + (pick ? '.sl-win' : ''), { title: x.label + (v === null ? ' has no number for him' + (x.id === 'espn' ? ': ' + espnWhy(p, wk) : '') : pick ? ': its pick' : '') }, el('b', srcValue(v)), x.short);
+      })),
+      el('div.sl-kf', w !== null && w !== undefined ? el('span', 'You win ', el('b', pct(w, 0)), i && Math.abs(w - sl.winBase) >= .005 ? el('b' + (w > sl.winBase ? '.p-up' : '.p-dn'), ' ' + sgn((w - sl.winBase) * 100, 0)) : null) : null, split ? el('span', 'Sources disagree') : null, outToggle(p, wk)));
   };
-  const note = !conf ? h('div.tiny.muted', 'Nobody else on your roster can play this slot, so there is nothing to compare.')
-    : conf.n === 0 ? h('div.tiny.sec', 'No single source has a number for all of these players, so each one\'s blend rests on whichever sources do. Treat the percentages as rough.')
-      : conf.n === 1 ? h('div.tiny.sec', 'Only one source covers all of them, so this is one opinion, not a consensus.') : null;
-  return h('div.ssp', { role: 'region', 'aria-label': sl.name + ' candidates' },
-    h('div.ssp-hd', h('b', sl.name + ': who to start'), h('span.tiny.muted', conf ? 'simulated 4,000 times: each score is drawn around the blend of the sources, wider where they disagree. Green marks a source\'s own pick.' : '')),
-    sl.cands.map(rowFor), ssInsight(sl), (sl.outs || []).length ? h('div.sspc-outs', h('span.tiny.muted', 'Not expected to play:'), sl.outs.map(p => h('span.sspc-o', pname(p, { face: false }), injuryTag(p.injury, p), outToggle(p, wk)))) : null, note);
+  return el('div.sl-d', { role: 'region', 'aria-label': sl.name + ' candidates' }, head, el('p.sl-w', callWords(sl)), sl.cands.map(row), ssInsight(sl),
+    (sl.outs || []).length ? el('div.sspc-outs', el('span.p-mut', 'Not expected to play:'), sl.outs.map(p => el('span.sspc-o', pname(p, { face: false }), injuryTag(p.injury, p), outToggle(p, wk)))) : null,
+    conf ? el('p.sl-n', 'The big number blends the four sources; the two projections count most. The bar is his usual range. Green marks each source’s own pick.') : null);
 }
-/** The slot's candidates float over the page — a side drawer on a wide screen, a bottom sheet on a phone — so opening one
- *  never pushes the rest of the lineup down. A redraw (marking someone out) keeps its scroll position. */
+/** On a phone or a narrow window the options float over the page, as a bottom sheet or a side drawer. A redraw (marking
+ *  someone out) keeps the scroll position. */
 function slotDrawer(sl, wk) {
   const close = () => { LineupUI.openKey = null; render(); };
   const body = h('div.ssdrawer', { role: 'dialog', 'aria-label': sl.name + ' options' },
@@ -378,7 +394,7 @@ function slotDrawer(sl, wk) {
 if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && typeof S !== 'undefined' && S.view === 'lineup' && LineupUI.openKey) { LineupUI.openKey = null; render(); }
 });
-function srcStrip(wk) {
+function srcStrip() {
   const chip = x => {
     const st = PSRC.status[x.id] || { state: 'idle', msg: '' };
     const icon = st.state === 'ok' ? '●' : st.state === 'loading' ? '...' : st.state === 'fail' ? '✕' : '○';
@@ -389,25 +405,27 @@ function srcStrip(wk) {
     h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, h('span.tiny.muted', 'Sources'), PSRC_LIST.map(chip)),
     failed.length ? h('div.tiny.sec', failed.map(x => x.short + ': ' + PSRC.status[x.id].msg).join(' · ')) : null);
 }
+/** The whole lineup in four numbers, the closest call among them. */
+function lineupFacts(plan, T, total, live) {
+  const open = plan.filter(s => !s.locked), swaps = open.filter(s => s.kind === 'swap'), m = plan.match, good = open.filter(s => ['must', 'strong', 'solo'].includes(s.kind)).length;
+  const tight = open.filter(s => s.kind === 'toss' || s.kind === 'lean').sort((a, b) => a.sure - b.sure)[0];
+  const last = swaps.length ? [sgn(sum(swaps.map(s => -s.edge)), 1), swaps.length === 1 ? 'points from one change' : 'points from ' + swaps.length + ' changes', '.p-up']
+    : tight ? [CALL_WORDS[tight.kind], 'closest call: ' + lastName(tight.rec.name) + ' over ' + lastName(tight.alt.name) + ' at ' + tight.name, ''] : open.length ? ['None', 'close calls: nothing to agonize over', ''] : null;
+  return el('section.sl-f', [[fmt(total, 1), live ? 'scored and still to come' : 'projected points', ''], m ? [pct(m.pWin, 0), 'to beat ' + m.opp.name, ''] : null, open.length ? [good + ' of ' + open.length, live ? 'open spots are settled' : 'spots are settled', ''] : ['Set', 'every spot is locked', ''], last].filter(Boolean)
+    .map(([a, b, c]) => el('div', el('b' + c, a), el('span', b))));
+}
 function startSitSlots(T, wk, act) {
   psrcKick(wk, act);
-  const plan = startSitPlan(T, wk);
-  const live = wk === S.liveWeek;
-  const total = sum(plan.map(x => x.rec ? (x.locked ? pwShown(x.rec, wk) : consensusPts(x.rec, wk)) : 0));
-  const nLocked = plan.filter(x => x.locked).length;
-  const grid = h('div.ssgrid');
-  let drawer = null;
-  plan.forEach((sl, i) => {
-    const key = T.rosterId + ':' + wk + ':' + i, open = LineupUI.openKey === key;
-    grid.appendChild(slotCard(sl, wk, open, () => { LineupUI.openKey = open ? null : key; LineupUI.drawerY = 0; render(); }));
-    if (open) drawer = slotDrawer(sl, wk);
-  });
-  const byes = act.filter(p => onBye(p, wk));
-  return card(live ? 'Your lineup, week ' + wk + ' (live)' : 'Recommended lineup, week ' + wk,
-    fmt(total, 1) + (live ? ' points so far plus what is still projected' : ' projected points')
-    + (live ? ' · ' + nLocked + ' of ' + plan.length + ' slots locked' : '') + ' · tap ' + (live ? 'an open' : 'a') + ' slot to see the alternatives and how sure each call is'
-    + (byes.length ? ' · ' + byes.length + ' player' + (byes.length === 1 ? '' : 's') + ' on bye' : ''),
-    h('div', { style: { display: 'grid', gap: '14px' } }, ssMatchBar(plan.match, wk), grid, srcStrip(wk), drawer));
+  const plan = startSitPlan(T, wk), live = wk === S.liveWeek, z = +getComputedStyle(document.documentElement).getPropertyValue('--z') || 1, side = window.innerWidth / z >= 1180;
+  const total = sum(plan.map(x => x.rec ? (x.locked ? pwShown(x.rec, wk) : consensusPts(x.rec, wk)) : 0)), key = i => T.rosterId + ':' + wk + ':' + i;
+  // beside the list there is always one open: the one you pressed, or the one most worth a look
+  const rank = s => s.kind === 'swap' ? s.edge - 100 : s.locked ? 9 : s.star || s.sure === null ? 5 : s.sure;
+  let on = plan.findIndex((_, i) => LineupUI.openKey === key(i)); if (on < 0 && side) on = plan.reduce((b, s, i) => rank(s) < rank(plan[b]) ? i : b, 0);
+  const byes = act.filter(p => onBye(p, wk)).length;
+  const list = el('section', el('h2', live ? 'Your lineup, week ' + wk : 'Best lineup, week ' + wk, el('small', (live ? 'live; ' : '') + 'press a spot to see the options' + (byes ? '; ' + byes + ' on bye' : ''))),
+    el('div.sl-l', plan.map((sl, i) => slotRow(sl, wk, i === on, () => { LineupUI.openKey = !side && i === on ? null : key(i); LineupUI.drawerY = 0; render(); }))),
+    el('dl.sl-t', [['must', 'a star, or far ahead of your bench'], ['strong', 'clearly the better projection'], ['lean', 'better, but not by much'], ['toss', 'too close to call: trust your gut']].map(([k, t]) => el('div.sl-' + k, el('dt', el('i'), CALL_WORDS[k]), el('dd', t)))), srcStrip());
+  return el('div.sl', lineupFacts(plan, T, total, live), el('div.sl-cols', list, side && plan[on] ? el('aside', slotPanel(plan[on], wk)) : null), !side && on >= 0 ? slotDrawer(plan[on], wk) : null);
 }
 function viewLineup() {
   const wrap = h('div.grid');
@@ -432,17 +450,12 @@ function viewLineup() {
   const lr = isLive ? liveRoster(T, wk) : null;
 
   const weeks = weekChoices();
-  wrap.appendChild(h('div.slhead',
-    teamCard('a', T, {
-      key: 'lineup', label: T.rosterId === S.myRosterId ? 'Your team' : 'Team',
-      onPick: id => { LineupUI.team = id; LineupUI.compare = []; LineupUI.openKey = null; render(); }
-    }),
-    h('div.h2hweek', { style: { alignSelf: 'stretch', alignItems: 'center' } },
-      h('label.fld', { style: { minWidth: '170px' } }, 'Week', h('select', { onchange: e => { LineupUI.week = +e.target.value; LineupUI.compare = []; LineupUI.openKey = null; render(); } },
-        weeks.map(w => h('option', { value: w, selected: w === wk },
-          weekName(w) + (w === S.liveWeek ? ' (live)' : w <= S.lastPlayed ? ' (played)' : w === S.lastPlayed + 1 ? ' (next)' : ''))))),
-      isLive ? h('span.live', h('i'), 'Live: ' + fmt(lr.banked, 1) + ' scored, ' + (lr.leftN + lr.liveN) + ' of ' + lr.rows.length + ' still to finish')
-        : played ? h('span.tag', 'Already played: real scores, green where they beat the projection') : null)));
+  const pickBox = (label, opts, set) => h('label.fld', label, h('select', { onchange: e => { set(+e.target.value); LineupUI.compare = []; LineupUI.openKey = null; render(); } }, opts.map(o => h('option', { value: o.v, selected: o.on }, o.t))));
+  wrap.appendChild(el('div.sl-pick',
+    pickBox('Team', teams.slice().sort((a, b) => (b.rosterId === S.myRosterId) - (a.rosterId === S.myRosterId) || a.powerRank - b.powerRank).map(t => ({ v: t.rosterId, t: t.name + (t.rosterId === S.myRosterId ? ' (you)' : ''), on: t === T })), v => { LineupUI.team = v; }),
+    pickBox('Week', weeks.map(w => ({ v: w, t: weekName(w) + (w === S.liveWeek ? ' (live)' : w <= S.lastPlayed ? ' (played)' : w === S.lastPlayed + 1 ? ' (next)' : ''), on: w === wk })), v => { LineupUI.week = v; }),
+    isLive ? h('span.live', h('i'), fmt(lr.banked, 1) + ' scored, ' + (lr.leftN + lr.liveN) + ' of ' + lr.rows.length + ' still to finish')
+      : played ? h('span.p-mut', 'Already played: real scores, green where they beat the projection') : null));
 
   // ---- the optimal lineup ----
   const byes = act.filter(p => onBye(p, wk));
@@ -548,7 +561,7 @@ function viewLineup() {
 
   // ---- head-to-head comparison tray ----
   const chosen = LineupUI.compare.map(id => S.index[id]).filter(Boolean);
-  const browseOpen = LineupUI.browseOpen === undefined ? chosen.length < 2 : LineupUI.browseOpen;
+  const browseOpen = LineupUI.browseOpen;
   const rosterAssets = act.map(assetOfPlayer).sort((x, y) => val(y.ref) - val(x.ref));
   const outlookLine = (a) => { const o = weekOutlook(a.ref, wk); return (startIds.has(a.id) ? 'Starting' : 'Bench') + ' · ' + (o.bye ? 'on bye' : o.zero ? 'not expected to play' : (o.opp ? 'vs ' + o.opp : 'no opponent')); };
   wrap.appendChild(card('Compare players', chosen.length
