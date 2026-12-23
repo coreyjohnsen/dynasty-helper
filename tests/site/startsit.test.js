@@ -44,3 +44,13 @@ test('two good quarterbacks a point apart are a close call, unless only one of t
   assert.deepEqual(out.close, ['toss', true, true]); assert.deepEqual(out.bothTop, ['toss', true, true]);
   assert.deepEqual(out.top, ['must', true, true]); assert.deepEqual(out.ace, ['must', false, true]);
 });
+test('a man one projection likes best holds the call to a lean even when he is third on the blend', async () => {
+  const pg = await open(); await load(pg);
+  const out = await pg.evaluate(() => {
+    const say = { cole: [12.9, 13.3, 12.5, 12.4], brown: [10.5, 11.4, 8.7, 7.6], corum: [13, 5.8, 17, 12.1] }, order = ['sleeper', 'espn', 'form', 'market'];
+    window.psrcRaw = (id, p) => say[p.id] ? say[p.id][order.indexOf(id)] : null; window.onBye = () => false;
+    const [cole, brown, corum] = Object.keys(say).map(id => ({ id, pos: 'RB', name: id })), go = cands => { const [s] = callSlots([{ slot: 'RB', rec: cole, cands, conf: null, locked: false }], 99, new Map()); return [s.kind, s.split && s.split.sleeper.id]; };
+    return { two: go([cole, brown]), three: go([cole, brown, corum]) };
+  });
+  assert.deepEqual(out, { two: ['strong', null], three: ['lean', 'corum'] });
+});

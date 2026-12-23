@@ -160,8 +160,9 @@ function espnParse(j, wk) {
     const sid = espnMatch(pl, eid);
     if (!sid) { unmatched++; continue; }
     const stats = pl.stats || [];
-    const s1 = stats.find(x => x.statSourceId === 1 && x.scoringPeriodId === wk && (x.statSplitTypeId === undefined || x.statSplitTypeId === 1))
-      || stats.find(x => x.statSourceId === 1 && x.scoringPeriodId === wk);
+    // ESPN sends last season's lines along with this one's, often first, so the year has to match as well as the week
+    const mine = stats.filter(x => x.statSourceId === 1 && x.scoringPeriodId === wk && (x.seasonId === undefined || +x.seasonId === +S.season));
+    const s1 = mine.find(x => x.statSplitTypeId === undefined || x.statSplitTypeId === 1) || mine[0];
     if (!s1) { noLine.push(sid); continue; }
     const v = typeof s1.appliedTotal === 'number' ? s1.appliedTotal : null;
     if (v !== null && isFinite(v)) raw.set(sid, v);
@@ -196,7 +197,7 @@ async function psrcLoadEspn(wk) {
   if (demoOn()) return psrcSet('espn', 'off', 'not used in the demo league');
   psrcSet('espn', 'loading', 'Asking ESPN...', 0, true);
   try {
-    const season = S.season, ck = 'psrc:espn2:' + season + ':' + wk;
+    const season = S.season, ck = 'psrc:espn3:' + S.leagueId + ':' + season + ':' + wk;   // saved in this league's scoring
     let map = null;
     const rec = await idbGet(ck);
     if (rec && rec.d && isFresh(rec.t, 6 * 3600 * 1000)) { map = new Map(rec.d); (PSRC.espnNoLine = PSRC.espnNoLine || {})[wk] = new Set(rec.nl || []); }
