@@ -388,6 +388,10 @@ The app reads the season phase from Sleeper (`pre`, `regular`, `playoffs`, `offs
 - **Team Needs.** Each position on each team gets one verdict (`DEPTH_SHAPES` in `js/league-pages.js`): needs a
   starter, needs a star, needs depth, fine, or can sell. It is judged on what the starters score against the league, what
   stands behind them and whether anyone is a standout, and the same colour means the same verdict across the page.
+- **Trades.** Wherever a deal is shown (Past Trades, Find Trades) it is one `dealCard` from `js/trade.js`: a panel in
+  each team's colour with its best piece, then what is in it, with three-team deals side by side. Build a Trade keeps
+  both rosters right under the deal and puts what it does below them: `tradeChanges` and `tradeLineups` run down the
+  middle like the lineups on Your Week, and `tradeTitle` lists the teams whose title odds move.
 - **The bracket** (`bracketTree` in `js/playoffs.js`) is a grid whose rows are the first round, so a later game always
   centres between the two that feed it. The real bracket, the final one and a simulated season all use it.
 - **Playoffs.** Sleeper's winners and losers brackets are read and drawn on Home, This Week and the
@@ -508,8 +512,8 @@ the same players. Nothing is sent to Sleeper, and *Reset everything* restores th
 
 While any change is in effect a slim banner at the top of the other pages lists what it is, with
 *Manage* and *Reset*; pages that are pure results (This Week, Standings, Draft Board) say so
-instead. Trade History lists every processed hypothetical trade at the top, graded like a real one and
-marked **Hypothetical**, with its own *Undo*; they are kept out of every figure on that page. At the top of the Hypothetical page the headline numbers for any affected
+instead. Past Trades lists every trade tried this way at the top, graded like a real one and
+marked **What if**, with its own *Undo*; they are kept out of every figure on that page. At the top of the Hypothetical page the headline numbers for any affected
 team (playoff and title odds, projected wins, lineup points, power rank, capital) show before and
 after, from the same simulated seasons run on the same random draws, plus who else in the league
 moved the most. The simulations run in the background, so the page never waits on them.
