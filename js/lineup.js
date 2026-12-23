@@ -10,13 +10,14 @@
      Market    the model built from the market price / positional rank
    The sources are blended into one number per player, by weight. Each slot then gets a tier: Must start, Strong start, Lean or Toss-up. The tier is
    how likely that number has the right man (ssCallSure in lineup-sim.js), which is a different
-   thing from how often he outscores the other in a single week; and the best players at their
-   positions are a must whenever they play. */
+   thing from how often he outscores the other in a single week. When Sleeper and ESPN would
+   start different men it is a Lean at most, and one of the top few at his position is a must
+   whenever he plays, unless the man behind him is too. */
 const PSRC_LIST = [
   { id: 'sleeper', label: 'Sleeper (Rotowire)', short: 'Sleeper', kind: 'ext', w: 3 },
   { id: 'espn', label: 'ESPN', short: 'ESPN', kind: 'ext', w: 3 },
   { id: 'form', label: 'Last 3 healthy games', short: 'Last 3', kind: 'form', w: .5 },
-  { id: 'market', label: 'Market model', short: 'Market', kind: 'model', w: 1 }
+  { id: 'market', label: 'Market model', short: 'Market', kind: 'model', w: .25 }
 ];
 /* Projections are somebody's actual forecast for this week; Last 3 and Market are our own derivations from
    past scores and trade value, so they count for less. Three games are mostly luck: over 2024 and 2025 giving them about
@@ -250,15 +251,18 @@ function psrcConfidence(cands, wk) {
   return { rows, leader, dists, sim };
 }
 /* ---- the players nobody benches ---- */
-/** A star starts unless someone else projects this many points more. One week's projection is not a reason to sit him. */
-const STAR_HOLD = 3;
-/** id -> his place at his position in points a week, for the stars: the better half of the men this league starts there. Being
- *  priced like one as well keeps out a backup with one good week coming. A star more likely to miss `wk` than play is left out. */
+/** One of the top few starts unless someone else projects this many points more. Kept small: in close calls over 2024 and 2025
+ *  the man with the better season did no better than the projections said. */
+const STAR_HOLD = 2;
+/** id -> his place at his position in points a week, for the top few: a quarter of the men this league starts there, but never
+ *  fewer than 5 or more than 8. Being priced like a starter as well keeps out a backup with one good week coming, and a man
+ *  more likely to miss `wk` than play is left out. */
 function starRanks(wk) {
-  const slots = (S.cfg.rosterPositions || []), out = new Map();
+  const slots = (S.cfg.rosterPositions || []), out = new Map(), per = p => p.ppgHealthy || p.ppg || 0;
   POS4.forEach(pos => {
-    const n = Math.ceil((S.teams || []).length * slots.filter(x => x === pos || (pos === 'QB' && x === 'SUPER_FLEX')).length / 2), per = p => p.ppgHealthy || p.ppg || 0;
-    Object.values(S.index).filter(p => p.pos === pos && per(p) > 0).sort((a, b) => per(b) - per(a)).slice(0, n).forEach((p, i) => { if (p.posRank && p.posRank <= n * 2 && availability(p, wk) >= .5) out.set(p.id, i + 1); });
+    const started = (S.teams || []).length * slots.filter(x => x === pos || (pos === 'QB' && x === 'SUPER_FLEX')).length, n = clamp(Math.round(started / 4), 5, 8); if (!started) return;
+    Object.values(S.index).filter(p => p.pos === pos && per(p) > 0).sort((a, b) => per(b) - per(a)).slice(0, n)
+      .forEach((p, i) => { if (p.posRank && p.posRank <= Math.max(started / 2, n) * 2 && availability(p, wk) >= .5) out.set(p.id, i + 1); });
   });
   return out;
 }
@@ -268,13 +272,19 @@ function starHeld(val, stars) { return p => { const v = val(p); return v > .05 &
 /* ---- the tiers ---- */
 const CALL_WORDS = { must: 'Must start', strong: 'Strong start', lean: 'Lean', toss: 'Toss-up', solo: 'Only option', swap: 'Change it', locked: 'Locked in' };
 const CALL_STEPS = { must: 4, strong: 3, lean: 2, toss: 1 };
-/** The tier for a man who is `sure` (0 to 1) to be the better start, and may be a star. */
-function callTier(sure, star) { return star || sure >= .995 ? 'must' : sure >= .85 ? 'strong' : sure >= .65 ? 'lean' : 'toss'; }
+/** The tier for a man who is `sure` (0 to 1) to be the better start. When the two projections are `split` over who to start, even a
+ *  good lead is only a Lean: over 2024 and 2025 such leads of two points or more delivered about half of what they promised. */
+function callTier(sure, star, split) { return star ? 'must' : split && sure >= .65 ? 'lean' : sure >= .995 ? 'must' : sure >= .85 ? 'strong' : sure >= .65 ? 'lean' : 'toss'; }
+/** When Sleeper and ESPN would start different men: { sleeper, espn }, each one's pick. Otherwise null. */
+function splitPick(a, b, wk) {
+  const x = psrcAll(a, wk).per, y = psrcAll(b, wk).per; if ([x.sleeper, x.espn, y.sleeper, y.espn].some(v => v === null)) return null;
+  const s = x.sleeper - y.sleeper, e = x.espn - y.espn; return s * e < 0 && Math.min(Math.abs(s), Math.abs(e)) > .05 ? { sleeper: s > 0 ? a : b, espn: e > 0 ? a : b } : null;
+}
 /** Give each slot its tier, and the bench player it was weighed against. Two slots are never told to bring in the same man. */
 function callSlots(plan, wk, stars) {
   const val = p => p ? consensusPts(p, wk) : 0, held = starHeld(p => val(p), stars), hold = p => p ? held(p) : 0, taken = new Set();
   const against = (sl, a) => { sl.alt = a; sl.edge = a ? val(sl.rec) - val(a) : null; };
-  plan.forEach(sl => { against(sl, (sl.rec ? sl.cands[1] : sl.cands[0]) || null); sl.star = sl.rec && val(sl.rec) > .05 ? stars.get(sl.rec.id) || 0 : 0; });
+  plan.forEach(sl => { against(sl, (sl.rec ? sl.cands[1] : sl.cands[0]) || null); });
   // in the week being played the man in the slot is whoever was set, who may not be the best one left
   const better = (sl, p) => val(p) - val(sl.rec) > .5 && hold(p) - hold(sl.rec) > .5;
   plan.filter(sl => !sl.locked && sl.alt && better(sl, sl.alt)).sort((a, b) => a.edge - b.edge).forEach(sl => {
@@ -283,8 +293,11 @@ function callSlots(plan, wk, stars) {
   });
   plan.forEach(sl => {
     const err = p => ssCallErr(psrcAll(p, wk));
+    // two men from the top few are judged against each other like anyone else
+    sl.star = sl.rec && val(sl.rec) > .05 && !(sl.alt && stars.has(sl.alt.id)) ? stars.get(sl.rec.id) || 0 : 0;
+    sl.split = sl.rec && sl.alt ? splitPick(sl.rec, sl.alt, wk) : null;
     sl.sure = sl.rec && sl.alt && !sl.locked && sl.kind !== 'swap' ? ssCallSure(val(sl.rec), err(sl.rec), val(sl.alt), err(sl.alt)) : null;
-    sl.kind = sl.locked ? 'locked' : sl.kind || (sl.star ? 'must' : sl.sure === null ? 'solo' : callTier(sl.sure, false));
+    sl.kind = sl.locked ? 'locked' : sl.kind || (sl.star ? 'must' : sl.sure === null ? 'solo' : callTier(sl.sure, false, !!sl.split));
   });
   return plan;
 }
@@ -355,9 +368,10 @@ function callWords(sl) {
   if (sl.kind === 'swap') return a.name + ' projects ' + fmt(-sl.edge, 1) + ' more than ' + p.name + ', and there is still time to change it.';
   const by = Math.abs(sl.edge) < .05 ? 'Level with ' + a.name + ' on projection.' : 'Projected ' + fmt(Math.abs(sl.edge), 1) + (sl.edge < 0 ? ' less than ' : ' more than ') + a.name + '.';
   if (top) return top + ' ' + by;
-  if (sl.kind === 'toss') return by + ' That is too close for projections to settle, so go with your gut.';
+  const split = sl.split ? ' Sleeper would start ' + lastName(sl.split.sleeper.name) + ' and ESPN ' + lastName(sl.split.espn.name) + '.' : '';
+  if (sl.kind === 'toss') return by + split + ' That is too close for projections to settle, so go with your gut.';
   const b = sl.conf && sl.conf.sim.beat[sl.cands.indexOf(a)], often = b === undefined ? '' : ' Any one week is noisy, so expect him to outscore ' + lastName(a.name) + ' about ' + Math.round(b * 100) + ' times in 100.';
-  return by + ' ' + (sl.kind === 'must' ? 'There is no real case for benching him.' : 'About ' + Math.round(sl.sure * 100) + '% sure he is the better start.') + often;
+  return by + split + ' ' + (sl.kind === 'must' ? 'There is no real case for benching him.' : sl.split ? 'He has the edge overall, but it is not a safe one.' : 'About ' + Math.round(sl.sure * 100) + '% sure he is the better start.') + often;
 }
 function slotPanel(sl, wk) {
   const conf = sl.conf, p0 = sl.rec || sl.alt, q = conf ? conf.sim.q : [], mx = Math.max(20, ...q.map(x => x.hi)) * 1.04, at = v => clamp(v / mx * 100, 0, 100) + '%';
@@ -377,7 +391,7 @@ function slotPanel(sl, wk) {
   };
   return el('div.sl-d', { role: 'region', 'aria-label': sl.name + ' candidates' }, head, el('p.sl-w', callWords(sl)), sl.cands.map(row), ssInsight(sl),
     (sl.outs || []).length ? el('div.sspc-outs', el('span.p-mut', 'Not expected to play:'), sl.outs.map(p => el('span.sspc-o', pname(p, { face: false }), injuryTag(p.injury, p), outToggle(p, wk)))) : null,
-    conf ? el('p.sl-n', 'The big number blends the four sources; the two projections count most. The bar is his usual range. Green marks each source’s own pick.') : null);
+    conf ? el('p.sl-n', 'The big number blends the four sources; the two projections count most and Market least. The bar is his usual range. Green marks each source’s own pick.') : null);
 }
 /** On a phone or a narrow window the options float over the page, as a bottom sheet or a side drawer. A redraw (marking
  *  someone out) keeps the scroll position. */
@@ -424,7 +438,7 @@ function startSitSlots(T, wk, act) {
   const byes = act.filter(p => onBye(p, wk)).length;
   const list = el('section', el('h2', live ? 'Your lineup, week ' + wk : 'Best lineup, week ' + wk, el('small', (live ? 'live; ' : '') + 'press a spot to see the options' + (byes ? '; ' + byes + ' on bye' : ''))),
     el('div.sl-l', plan.map((sl, i) => slotRow(sl, wk, i === on, () => { LineupUI.openKey = !side && i === on ? null : key(i); LineupUI.drawerY = 0; render(); }))),
-    el('dl.sl-t', [['must', 'a star, or far ahead of your bench'], ['strong', 'clearly the better projection'], ['lean', 'better, but not by much'], ['toss', 'too close to call: trust your gut']].map(([k, t]) => el('div.sl-' + k, el('dt', el('i'), CALL_WORDS[k]), el('dd', t)))), srcStrip());
+    el('dl.sl-t', [['must', 'one of the best at his position, or far ahead of your bench'], ['strong', 'clearly the better projection'], ['lean', 'better, but not by much'], ['toss', 'too close to call: trust your gut']].map(([k, t]) => el('div.sl-' + k, el('dt', el('i'), CALL_WORDS[k]), el('dd', t)))), srcStrip());
   return el('div.sl', lineupFacts(plan, T, total, live), el('div.sl-cols', list, side && plan[on] ? el('aside', slotPanel(plan[on], wk)) : null), !side && on >= 0 ? slotDrawer(plan[on], wk) : null);
 }
 function viewLineup() {

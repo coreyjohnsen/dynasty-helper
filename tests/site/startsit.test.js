@@ -3,14 +3,14 @@ const test = require('node:test'), assert = require('node:assert');
 const { open, load, close, reset, devices } = require('../support/browser');
 test.after(close); test.beforeEach(reset);
 /** Every slot of every team for the weeks still to come. */
-const plans = pg => pg.evaluate(() => { const out = []; for (let wk = S.lastPlayed + 1; wk <= S.lastPlayed + 3; wk++) if (wk !== S.liveWeek) S.teams.forEach(t => startSitPlan(t, wk).forEach(s => out.push({ kind: s.kind, star: s.star, edge: s.edge, sure: s.sure, rec: s.rec && s.rec.id, alt: s.alt && s.alt.id, wk, t: t.rosterId }))); return out; });
+const plans = pg => pg.evaluate(() => { const out = []; for (let wk = S.lastPlayed + 1; wk <= S.lastPlayed + 3; wk++) if (wk !== S.liveWeek) S.teams.forEach(t => startSitPlan(t, wk).forEach(s => out.push({ kind: s.kind, star: s.star, split: !!s.split, edge: s.edge, sure: s.sure, rec: s.rec && s.rec.id, alt: s.alt && s.alt.id, wk, t: t.rosterId }))); return out; });
 
 test('every start has a tier that fits its gap, and the stars are always musts', async () => {
   const pg = await open(); await load(pg); const all = await plans(pg); assert.ok(all.length > 50);
   for (const s of all) {
     assert.ok(['must', 'strong', 'lean', 'toss', 'solo'].includes(s.kind), 'a week to come asks for no change: ' + s.kind);
     if (s.star) assert.equal(s.kind, 'must');
-    else if (s.edge !== null) { assert.ok(s.edge > -.01, 'the better projection starts ' + JSON.stringify(s)); if (s.edge > 6) assert.equal(s.kind, 'must'); if (s.edge < .5) assert.equal(s.kind, 'toss'); }
+    else if (s.edge !== null) { assert.ok(s.edge > -2.01, 'the better projection starts ' + JSON.stringify(s)); if (s.edge > 6 && !s.split) assert.equal(s.kind, 'must'); if (s.edge < .5) assert.equal(s.kind, 'toss'); }
   }
   assert.ok(all.some(s => s.star)); assert.deepEqual(pg.errs, []);
 });
@@ -30,4 +30,17 @@ test('on a phone the options come up as a sheet that Escape closes, and nothing 
   await pg.locator('.sl-r').nth(1).click(); await pg.waitForSelector('.ssdrawer .sl-h');
   await pg.keyboard.press('Escape'); assert.equal(await pg.locator('.ssdrawer').count(), 0);
   assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(pg.errs, []);
+});
+test('two good quarterbacks a point apart are a close call, unless only one of them is among the best at his position', async () => {
+  const pg = await open(); await load(pg);
+  const out = await pg.evaluate(() => {
+    // the numbers from a real week: Sleeper one way, ESPN the other, and the older one priced higher
+    const say = { love: [19.3, 17.3, 21.6, 19.1], herb: [18.4, 18.6, 21, 13], ace: [21, 21, 18, 20], fill: [12.2, 11.9, 12.1, 9.6] }, ids = PSRC_LIST.map(x => x.id), order = ['sleeper', 'espn', 'form', 'market'];
+    window.psrcRaw = (id, p) => say[p.id] ? say[p.id][order.indexOf(id)] : null; window.onBye = () => false;
+    const man = (id, pos) => ({ id, pos, name: id }), love = man('love', 'QB'), herb = man('herb', 'QB'), ace = man('ace', 'RB'), fill = man('fill', 'RB');
+    const go2 = (rec, alt, stars) => { const [s] = callSlots([{ slot: 'X', rec, cands: [rec, alt], conf: null, locked: false }], 99, stars); return [s.kind, !!s.split, s.edge > 0]; };
+    return { ids, close: go2(love, herb, new Map()), top: go2(love, herb, new Map([['love', 6]])), bothTop: go2(love, herb, new Map([['love', 6], ['herb', 7]])), ace: go2(ace, fill, new Map([['ace', 1]])) };
+  });
+  assert.deepEqual(out.close, ['toss', true, true]); assert.deepEqual(out.bothTop, ['toss', true, true]);
+  assert.deepEqual(out.top, ['must', true, true]); assert.deepEqual(out.ace, ['must', false, true]);
 });

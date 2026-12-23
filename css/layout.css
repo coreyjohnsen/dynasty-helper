@@ -123,7 +123,8 @@ input,select,textarea{font-size:15px;min-height:40px;border-radius:var(--r);bord
 .tface{font-family:var(--head);font-weight:850;letter-spacing:0;text-shadow:none!important}
 .face,.face.sm,.face.xs,.face.lg{border-radius:5px;object-fit:cover;object-position:50% 100%}
 .bar-track,.bar-fill{border-radius:0!important}.bar-track{background:var(--soft-2)}
-.menupanel{color:var(--ink);border-radius:var(--r);border-color:var(--line-2)}
+.menupanel{color:var(--ink);border-radius:var(--r);border-color:var(--line-2);width:340px;grid-template-columns:minmax(0,1fr);max-height:calc(100vh/var(--z) - 80px);overflow-x:hidden}
+.menupanel select,.menupanel .fld{width:100%;min-width:0;max-width:100%}
 .menupanel .mlbl{font-size:15px;font-weight:750;color:var(--ink)}
 .menupanel .btn{background:var(--bg);color:var(--ink);border:1px solid var(--line-2);width:100%;height:auto}
 .menupanel .btn .bl{display:inline}
@@ -157,4 +158,5 @@ input,select,textarea{font-size:15px;min-height:40px;border-radius:var(--r);bord
 .lucmp{background:none;border-inline:0;border-bottom:0;border-radius:0;padding-inline:0}
 .br-cup svg{width:34px;height:34px}
 .tcols .asset,.tmini .asset{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding-inline:0}
+@media(max-width:560px){.menupanel{width:min(340px,calc(100vw - 28px))}}
 @media(max-width:760px){.seg,.smodes{max-width:calc(100vw - 28px)}.fld,.row>*{min-width:0;max-width:100%}.smodes{overflow-x:auto;scrollbar-width:none}.smodes button{white-space:nowrap;flex:none}}
