@@ -14,6 +14,8 @@ test('a clear gap in the projections is never called uncertain, and a tie always
 test('two projections that disagree about a player make the call less sure', () => {
   const agree = ssCallSure(13, err(13, 13), 10, err(10, 10)), split = ssCallSure(13, err(17, 9), 10, err(10, 10));
   assert.ok(agree > split && split > .5, agree + ' ' + split);
+  // but a wide disagreement does not turn a big gap into a coin flip
+  assert.equal(callTier(ssCallSure(20, err(30, 10), 11, err(11, 11)), false), 'strong');
 });
 const league = () => {
   S.cfg = { rosterPositions: ['RB', 'RB', 'BN', 'BN'] }; S.teams = Array.from({ length: 2 }, () => ({})); S.index = {};

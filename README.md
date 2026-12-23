@@ -319,7 +319,9 @@ man left on the bench:
 "Sure" is the chance he is really the better start, given how far projections miss, not the chance he outscores the other
 man in one game. Those are very different: over 5,515 player-weeks of 2024 and 2025 (Sleeper projections, PPR), a man
 projected 5 to 6 points higher scored 5.3 more on average yet finished ahead in only 71% of weeks. The projection's own
-error came out at 0.5 to 1 point a player; `PROJ_ERR` is set to 1.5 to be careful, and grows when the two projections disagree.
+error came out at 0.5 to 1 point a player; `PROJ_ERR` is set to 1.5 to be careful. It grows a little when Sleeper and ESPN disagree, but
+only a little: on the 6,727 player-weeks with both, their average beat either one alone, and even wide disagreements
+delivered about three quarters of the projected gap.
 The same data set the weight on recent form: about 7% of the blend helped slightly, 20% made the picks worse.
 
 A **star** is in the better half of the players the league starts at his position, by points a week, and is priced like

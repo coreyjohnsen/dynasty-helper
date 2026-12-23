@@ -90,10 +90,12 @@ function ssSlotOdds(cands, dists, salt) {
   });
 }
 
-/** How far a player's blend may be from what he is really worth this week: the usual miss, more when the two projections disagree. */
+/** How far a player's blend may be from what he is really worth this week: the usual miss, and a little more when the two
+ *  projections disagree. Only a little: over the same two seasons (6,727 player-weeks with both), pairs whose projections were
+ *  3 or more apart still delivered about three quarters of the gap between them. */
 function ssCallErr(all) {
   const a = all.per.sleeper, b = all.per.espn, gap = a !== null && a !== undefined && b !== null && b !== undefined ? (a - b) / 2 : 0;
-  return Math.sqrt(PROJ_ERR * PROJ_ERR + gap * gap);
+  return Math.sqrt(PROJ_ERR * PROJ_ERR + gap * gap / 9);
 }
 /** The chance the first of two men is really the better start: their expected scores `a` and `b`, each off by its own error. */
 function ssCallSure(a, errA, b, errB) {
