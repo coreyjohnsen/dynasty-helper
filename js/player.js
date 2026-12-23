@@ -195,11 +195,9 @@ function viewPlayer() {
     { k: 'note', h: 'Note', f: r => h('span.tiny.muted', r.note || '') }
   ], bars, {});
   const byeList = (p.byeWeeks || []).filter(w => w <= S.regEnd);
-  const wt = withTable(h('div', weeklyBars(bars, { aria: 'weekly points, actual then projected' }),
-    h('div.legend', { style: { marginTop: '9px' } },
-      h('span', h('i', { style: { background: 'var(--s1)' } }), 'Actual'),
-      bars.some(b => b.kind === 'live') ? h('span', h('i', { style: { background: 'var(--s4)' } }), 'In progress') : null,
-      h('span', h('i', { style: { background: 'var(--seq-200)' } }), 'Projected'),
+  const wt = withTable(h('div.p-inline.p-sn-l', seasonBars(p),
+    h('div.legend', h('span', h('i', { style: { background: 'var(--ink)' } }), 'Beat his projection'), h('span', h('i', { style: { background: 'var(--dim)' } }), 'Fell short'),
+      h('span', h('i', { style: { background: 'var(--dn)', height: '3px', verticalAlign: '3px' } }), 'What was expected'), h('span', h('i', { style: { background: 'none', boxShadow: 'inset 0 0 0 2px var(--dim)' } }), 'Still to come'),
       played.length ? h('span.tiny.muted', `${fmt(mean(played.map(g => g.pts)), 1)} avg · ${fmt(Math.max(...played.map(g => g.pts)), 1)} best`
         + (startedGames.length ? ` · started ${startedGames.length} of ${played.length}` : '')) : h('span.tiny.muted', 'No games played yet this season'))), logTable);
   wrap.appendChild(card('Weekly scoring',

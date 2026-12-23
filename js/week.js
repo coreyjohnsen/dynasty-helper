@@ -139,11 +139,11 @@ function viewWeek() {
   wrap.appendChild(card('Everyone this week', null,
     table([
       { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },
-      { k: 'opp', prio: 2, h: 'Opponent', sortable: false, f: r => r.opp ? h('span.tiny', r.opp.short) : h('span.muted.tiny', 'bye') },
-      { k: 'total', h: 'Live total', num: true, sort: r => r.l.total, f: r => h('b.mono', fmt(r.l.total, 1)) },
+      { k: 'opp', prio: 2, h: 'Opponent', sortable: false, f: r => r.opp ? h('span', r.opp.short) : h('span.muted.tiny', 'bye') },
+      { k: 'total', h: 'Live total', num: true, sort: r => r.l.total, bar: r => r.l.total / Math.max(...rows.map(x => x.l.total), 1), f: r => fmt(r.l.total, 1) },
       { k: 'banked', h: 'Scored', num: true, sort: r => r.l.banked, f: r => r.l.banked > 0.05 ? fmt(r.l.banked, 1) : h('span.muted', '—') },
       { k: 'left', prio: 2, h: 'Still to play', num: true, sort: r => r.l.leftN + r.l.liveN, f: r => h('span.mono', (r.l.leftN + r.l.liveN) + ' of ' + r.l.rows.length) },
-      { k: 'p', h: 'Win prob', num: true, sort: r => r.p === null ? -1 : r.p, f: r => r.p === null ? '—' : h('span.mono', { class: r.p > 0.5 ? 'up' : 'muted' }, pct(r.p, 0)) }
+      { k: 'p', h: 'Win prob', num: true, sort: r => r.p === null ? -1 : r.p, bar: r => r.p, f: r => r.p === null ? '–' : pct(r.p, 0) }
     ], rows, { sortKey: 'total', sortDir: -1 })));
   return wrap;
 }
@@ -172,15 +172,15 @@ function leverageWorld(g, which) {
   return h('div', {
     style: { minWidth: 0, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: '9px 11px', background: 'var(--surface-1)', opacity: blank ? .72 : 1 }
   },
-    h('div.tiny', { style: { fontWeight: 700, marginBottom: '7px' } }, 'If ', h('span', { style: { color: 'var(--s1)' } }, wd.win.name), ' wins'),
+    h('div.lw-h', 'If ', mark(wd.win), h('b', wd.win.name), ' wins'),
     blank ? levUnmeasured(wd.win.name, runs, total) : null,
-    blank ? null : h('div', { style: { display: 'grid', gap: '6px' } }, wd.rows.map(r => h('div', {
-      style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: '8px', alignItems: 'center' }
+    blank ? null : h('div', { style: { display: 'grid', gap: '6px' } }, wd.rows.map(r => el('div.lw-r', {
+      style: { '--tr': onPage(teamKit(r.t)[0]), display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: '8px', alignItems: 'center' }
     },
-      h('span.tiny', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: r.won ? 640 : 500 } }, r.t.short),
-      h('div.bar-track', { style: { width: isNarrow() ? '52px' : '74px', height: '8px' } },
-        h('div.bar-fill', { style: { width: (clamp(inBracket ? r.ti : r.po, 0, 1) * 100) + '%', background: r.won ? 'var(--s1)' : 'var(--text-muted)' } })),
-      h('span.mono.tiny', { style: { minWidth: '92px', textAlign: 'right' } },
+      h('span', { style: { fontWeight: r.won ? 700 : 500 } }, r.t.short),
+      h('div.bar-track', { style: { width: isNarrow() ? '60px' : '130px' } },
+        h('div.bar-fill', { style: { width: (clamp(inBracket ? r.ti : r.po, 0, 1) * 100) + '%', background: 'var(--tr)', opacity: r.won ? 1 : .45 } })),
+      h('span', { style: { minWidth: '92px', textAlign: 'right' } },
         inBracket ? null : [h('b', pct(r.po, 0)), h('span.muted', ' playoffs · ')], h('b', pct(r.ti, 1)), h('span.muted', ' title'))))));
 }
 

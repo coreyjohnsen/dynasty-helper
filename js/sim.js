@@ -26,9 +26,8 @@ function simRunAsync() {
    coloured initial when it has none), a strip to pick a team, and a meter. */
 function teamFace(T, size) {
   size = size || 32;
-  const kit = teamKit(T);
-  const e = h('span.tface', {
-    style: { width: size + 'px', height: size + 'px', fontSize: Math.max(11, Math.round(size * 0.52)) + 'px', background: kit[0], color: inkOn(kit[0]) }
+  const kit = teamKit(T), e = h('span.tface', {
+    style: { width: size + 'px', height: size + 'px', fontSize: Math.max(11, Math.round(size * 0.52)) + 'px', background: kit[0], color: inkOn(kit[0]), boxShadow: size < 22 ? 'none' : `inset 0 -${Math.round(size / 8)}px 0 ${kit[1]}` }
   }, teamInitials(T));
   if (T.avatar) e.appendChild(h('img', { src: T.avatar, alt: '', loading: 'lazy', onerror: ev => ev.target.remove() }));
   return e;
@@ -123,7 +122,6 @@ function simGameCard(res, a, b) {
   const actual = (played || isLive) ? (S.matchups[wk] || []) : [];
   const ga = isLive ? { points: liveRoster(A, wk).total } : actual.find(m => m.roster_id === a);
   const gb = isLive ? { points: liveRoster(B, wk).total } : actual.find(m => m.roster_id === b);
-  const CA = 'var(--s1)', CB = 'var(--s2)';
   const dist = (r) => {
     const s = r.weekScores.slice().sort((x, y) => x - y);
     const q = p => s[clamp(Math.floor(p * s.length), 0, s.length - 1)];
@@ -137,8 +135,8 @@ function simGameCard(res, a, b) {
     act ? h('div.tiny', { style: { fontWeight: 650 } }, (isLive ? 'live ' : 'actual ') + fmt(act.points || 0, 1)) : h('div.tiny.muted', 'top scorer ' + pct(r.weekTop, 1)));
   return h('div.card.sgame', h('div.bd',
     h('div.row', { style: { justifyContent: 'space-between' } },
-      h('b.tiny', 'Week ' + wk + (played ? ' (final)' : '')), isLive ? h('span.tag', { style: { borderColor: CA, color: CA } }, '● live') : null),
-    h('div.sg-main', side(A, ra, ga, ra.weekWin >= rb.weekWin ? CA : 'var(--text-muted)', false), h('div.sg-vs', 'vs'), side(B, rb, gb, rb.weekWin > ra.weekWin ? CB : 'var(--text-muted)', true)),
+      h('b.tiny', 'Week ' + wk + (played ? ' (final)' : '')), isLive ? h('span.tag', '● live') : null),
+    h('div.sg-main', side(A, ra, ga, ra.weekWin >= rb.weekWin ? 'var(--ink)' : 'var(--mut)', false), h('div.sg-vs', 'vs'), side(B, rb, gb, rb.weekWin > ra.weekWin ? 'var(--ink)' : 'var(--mut)', true)),
     splitBar(ra.weekWin, rb.weekWin, A, B),
     h('div.tiny.muted', { style: { borderTop: '1px solid var(--border)', paddingTop: '8px', lineHeight: 1.6 } },
       A.short + ': ', dist(ra), h('br'), B.short + ': ', dist(rb))));
@@ -148,7 +146,7 @@ function simWeekView(res) {
   const games = (schedule()[res.onlyWeek - 1] || []);
   const played = res.onlyWeek <= S.lastPlayed;
   if (!games.length) return card('Week ' + res.onlyWeek, null, h('div.empty', 'No matchups found for this week.'));
-  wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(320px,100%),1fr))' } },
+  wrap.appendChild(h('div.wk-g.wk-l',
     games.map(([a, b]) => simGameCard(res, a, b)).filter(Boolean)));
 
   const teams = S.teams.slice().sort((a, b) => b.now - a.now);
@@ -163,16 +161,16 @@ function simWeekView(res) {
   wrap.appendChild(card('Score distribution, week ' + res.onlyWeek, 'what this team could plausibly put up',
     h('div', { style: { display: 'grid', gap: '12px', gridTemplateColumns: 'minmax(0,1fr)' } },
       teamStrip(teams, SimUI.team, id => { SimUI.team = id; render(); }),
-      h('div', histogram(bins, { h: 175, w: chartW(900, 360), stretch: true, aria: 'score distribution' }),
+      h('div', histogram(bins, { h: 175, w: chartW(900, 360), color: onPage(teamKit(T)[0]), aria: 'score distribution' }),
         h('div.tiny.muted', { style: { marginTop: '8px' } }, `${T.name}: median ${fmt(scores[Math.floor(scores.length / 2)], 1)} · 10th–90th percentile ${fmt(scores[Math.floor(scores.length * .1)], 1)}–${fmt(scores[Math.floor(scores.length * .9)], 1)} · top-scorer odds ${pct(r.weekTop, 1)}`)))));
 
   const rank = simWeekRankCard(res);
   if (rank) wrap.appendChild(rank);
 
   wrap.appendChild(card('Every team this week', null, table([
-    { k: 'name', h: 'Team', sort: r2 => r2.T.name, f: r2 => isNarrow() ? teamLine(r2.T, 24) : teamCell(r2.T) },
-    { k: 'pts', h: 'Proj pts', num: true, sort: r2 => r2.r.weekPts, f: r2 => h('b.mono', fmt(r2.r.weekPts, 1)) },
-    { k: 'win', h: 'Win prob', num: true, sort: r2 => r2.r.weekWin, f: r2 => pct(r2.r.weekWin, 0) },
+    { k: 'name', h: 'Team', sort: r2 => r2.T.name, f: r2 => teamCell(r2.T) },
+    { k: 'pts', h: 'Proj pts', num: true, sort: r2 => r2.r.weekPts, bar: r2 => r2.r.weekPts / Math.max(...S.teams.map(t => res.by[t.rosterId].weekPts), 1), f: r2 => fmt(r2.r.weekPts, 1) },
+    { k: 'win', h: 'Win prob', num: true, sort: r2 => r2.r.weekWin, bar: r2 => r2.r.weekWin, f: r2 => pct(r2.r.weekWin, 0) },
     { k: 'top', prio: 2, h: 'Top scorer', num: true, sort: r2 => r2.r.weekTop, f: r2 => pct(r2.r.weekTop, 1) },
     { k: 'act', h: res.onlyWeek === S.liveWeek ? 'Live total' : 'Actual', num: true, sort: r2 => r2.act, f: r2 => r2.act ? fmt(r2.act, 1) : '—' }
   ], S.teams.map(t => ({
@@ -197,15 +195,15 @@ function simOutcomeList(rows, res) {
   return h('div', { style: { display: 'grid', gap: '10px' } },
     h('div.row', { style: { gap: '10px' } }, h('span.tiny.muted', 'Rank by'),
       segmented([{ k: 'title', label: 'Title' }, { k: 'playoff', label: 'Playoffs' }, { k: 'wins', label: 'Wins' }], key, k => { SimUI.sort = k; render(); })),
-    h('div.olist', sorted.map((r, i) => h('div.orow',
+    h('div.olist', sorted.map((r, i) => el('div.orow' + (r.t.rosterId === S.myRosterId ? '.mineline' : ''), { style: teamVars(r.t) },
       h('span.orank.mono', i + 1),
       teamFace(r.t, 38),
       h('div.omain',
         h('div.row', { style: { justifyContent: 'space-between', gap: '8px', flexWrap: 'nowrap' } },
           h('b.onm', { title: r.t.name }, r.t.name),
           h('span.tag', { style: { flex: 'none' }, title: 'record now' }, `${r.t.wins}-${r.t.losses}${r.t.ties ? '-' + r.t.ties : ''}`)),
-        simMeter('Playoffs', r.s.playoff, r.s.playoff > .6 ? 'var(--good)' : r.s.playoff > .25 ? 'var(--s4)' : 'var(--s8)', pct(r.s.playoff, 0)),
-        simMeter('Title', r.s.title / top, 'var(--s1)', pct(r.s.title, 1)),
+        simMeter('Playoffs', r.s.playoff, 'var(--tr)', pct(r.s.playoff, 0)),
+        simMeter('Title', r.s.title / top, 'var(--tr)', pct(r.s.title, 1)),
         h('div.tiny.muted.odet', `${fmt(r.s.wins, 1)} proj W · ${fmt(r.s.pts, 0)} PF · seed ${fmt(r.s.seed, 1)} (${r.s.best}–${r.s.worst}) · bye ${pct(r.s.bye, 0)} · final ${pct(r.s.final, 0)}`))))));
 }
 function simSeasonView(res) {
@@ -236,10 +234,10 @@ function simSeasonView(res) {
     { k: 'pts', prio: 2, h: 'Proj PF', num: true, sort: r => r.s.pts, f: r => fmt(r.s.pts, 0) },
     { k: 'seed', prio: 2, h: 'Avg seed', num: true, sort: r => r.s.seed, f: r => fmt(r.s.seed, 1) },
     { k: 'range', prio: 2, h: 'Seed range', num: true, sortable: false, f: r => h('span.tiny.mono.muted', `${r.s.best}–${r.s.worst}`) },
-    { k: 'playoff', h: 'Playoffs', num: true, sort: r => r.s.playoff, f: r => h('div.meter', { style: { justifyContent: 'flex-end' } }, h('div.bar-track', { style: { width: '50px' } }, h('div.bar-fill', { style: { width: (r.s.playoff * 100) + '%', background: r.s.playoff > .6 ? 'var(--good)' : r.s.playoff > .25 ? 'var(--s4)' : 'var(--s8)' } })), h('span.mono', pct(r.s.playoff, 0))) },
+    { k: 'playoff', h: 'Playoffs', num: true, sort: r => r.s.playoff, bar: r => r.s.playoff, f: r => pct(r.s.playoff, 0) },
     { k: 'bye', prio: 2, h: 'Bye', num: true, sort: r => r.s.bye, f: r => pct(r.s.bye, 0) },
     { k: 'final', prio: 2, h: 'Final', num: true, sort: r => r.s.final, f: r => pct(r.s.final, 0) },
-    { k: 'title', h: 'Title', num: true, sort: r => r.s.title, f: r => h('b.mono', pct(r.s.title, 1)) }
+    { k: 'title', h: 'Title', num: true, sort: r => r.s.title, bar: r => r.s.title / Math.max(...rows.map(x => x.s.title), .001), f: r => pct(r.s.title, 1) }
   ], rows, { sortKey: 'title', sortDir: -1 });
   wrap.appendChild(card('Simulated season outcomes', 'each row is ' + kfmt(res.n) + ' full seasons', outcomes));
 
@@ -253,7 +251,7 @@ function simSeasonView(res) {
   wrap.appendChild(foldOnPhone('sim-wins', card('Final win total', S.teamById[SimUI.team].name,
     h('div', { style: { display: 'grid', gap: '12px', gridTemplateColumns: 'minmax(0,1fr)' } },
       teamStrip(teams, SimUI.team, id => { SimUI.team = id; render(); }),
-      h('div', histogram(bins, { h: 175, w: chartW(900, 360), stretch: true, aria: 'win distribution' }),
+      h('div', histogram(bins, { h: 175, w: chartW(900, 360), color: onPage(teamKit(S.teamById[SimUI.team])[0]), aria: 'win distribution' }),
         h('div.tiny.muted', { style: { marginTop: '8px' } },
           `Most likely: ${bins.reduce((a, b) => b.v > a.v ? b : a).x} wins · average ${fmt(sel.wins, 1)} · playoffs ${pct(sel.playoff, 0)} · title ${pct(sel.title, 1)}`))))));
 
@@ -289,11 +287,11 @@ function simRecapView() {
   const dn = S.draftNext;
   wrap.appendChild(card('Final standings', 'champion first, then the rest of the bracket, then everyone else by record',
     table([
-      { k: 'pl', h: '#', num: true, sortable: false, f: r => h('b.mono', r.place) },
-      { k: 'name', h: 'Team', sort: r => r.t.name, f: r => isNarrow() ? teamLine(r.t, 24) : teamCell(r.t) },
+      { k: 'pl', h: '#', num: true, rank: true, sortable: false, f: r => r.place },
+      { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },
       { k: 'res', h: 'Playoffs', sortable: false, f: r => statusTag(r.t.rosterId) },
       { k: 'rec', h: 'Record', sort: r => r.t.wins, f: r => `${r.t.wins}-${r.t.losses}${r.t.ties ? '-' + r.t.ties : ''}` },
-      { k: 'pf', prio: 2, h: 'PF', num: true, sort: r => r.t.fpts, f: r => fmt(r.t.fpts, 1) },
+      { k: 'pf', prio: 2, h: 'PF', num: true, keepSimple: true, sort: r => r.t.fpts, bar: r => r.t.fpts / Math.max(...S.teams.map(t => t.fpts), 1), f: r => fmt(r.t.fpts, 0) },
       isDynasty() && dn ? { k: 'dr', prio: 2, h: 'Draft slot', num: true, sort: r => dn.slotOf[r.t.rosterId] || 99, f: r => dn.slotOf[r.t.rosterId] ? h('span.mono', '1.' + String(dn.slotOf[r.t.rosterId]).padStart(2, '0')) : '—' } : null
     ].filter(Boolean), rows, { sortKey: 'pl', sortDir: 1 })));
   const dord = draftOrderCard();

@@ -132,9 +132,9 @@ function viewOutlook() {
   wrap.appendChild(card('Where each roster is heading', 'players only, picks left out · each player carried forward on his position\'s curve · a player older than anyone priced at his position counts as nothing',
     table([
       { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },
-      { k: 'now', h: 'Players now', num: true, f: r => kfmt(Math.round(r.now)) },
+      { k: 'now', h: 'Players now', num: true, bar: r => r.now / Math.max(...tRows.map(x => x.now), 1), f: r => kfmt(Math.round(r.now)) },
       { k: 'y1', prio: 2, h: 'In 1 year', num: true, f: r => kfmt(Math.round(r.y1)) },
-      { k: 'y3', h: 'In 3 years', num: true, f: r => h('b.mono', kfmt(Math.round(r.y3))) },
+      { k: 'y3', h: 'In 3 years', num: true, bar: r => r.y3 / Math.max(...tRows.map(x => x.now), ...tRows.map(x => x.y3), 1), f: r => kfmt(Math.round(r.y3)) },
       { k: 'chg', h: 'Change', num: true, sort: r => r.now ? r.y3 / r.now : 0, f: r => h('span.mono', { class: r.y3 >= r.now ? 'up' : 'down' }, sgn(r.now ? (r.y3 / r.now - 1) * 100 : 0, 0) + '%') },
       { k: 'young', prio: 2, h: 'Under 25', num: true, f: r => pct(r.young, 0) },
       { k: 'prime', prio: 2, h: '25–28', num: true, f: r => pct(r.prime, 0) },
@@ -152,7 +152,7 @@ function playerOutlookCard(p) {
   const yr0 = S.season || new Date().getFullYear();
   const last = path[path.length - 1];
   const chart = lineChart([{
-    name: p.name, color: last.v >= path[0].v ? 'var(--s1)' : 'var(--s8)', dash: '5 5',
+    name: p.name, color: last.v >= path[0].v ? 'var(--good)' : 'var(--critical)', dash: '5 5',
     points: path.map(s => ({ x: s.yr, y: s.v, label: (yr0 + s.yr) + ' · age ' + fmt(s.age, 0) }))
   }], { h: 200, yFmt: v => kfmt(Math.round(v)), xTicks: path.length - 1, xFmt: x => String(yr0 + Math.round(x)), floorAtZero: true, aria: 'projected value' });
   const tbl = table([

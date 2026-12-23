@@ -188,6 +188,10 @@ sits the detail, on a plain page with hairlines instead of boxes.
 - A team page opens with `ageMap()`: players by age and scoring, in four named quarters. The lines are age 27 and the
   league's middle starter, and overlapping faces are moved apart but never into another quarter. The roster below is one
   compact table a position (`manTable` with `fit`), two side by side where there is room.
+- Every table and chart shares one look, in `js/ui.js` and the last part of `pages.css`: a badge or a photo beside each name,
+  square bars in the colour of whoever the row is about, bold numbers, and your own row tinted. `table()` columns take `bar`
+  (0 to 1, or -1 to 1 with `div`) and `rank`; `barList()`, `divBar()`, `oddsBar()`, `histogram()` and `heat()` cover the rest,
+  and `lineColors()` with `teamLegend()` keep the lines of a chart in team colours.
 - `js/week-game.js` draws a game: the two sides, the lineups spot by spot, and who can still decide it. Your Week,
   All games and Compare share it.
 - A player opens in a panel over the page (`openMan` in `js/player.js`); the full page is one tap further.
@@ -306,12 +310,12 @@ and the bracket puts each score under its team's name so three rounds fit side b
 ### Start / Sit
 
 Four sources are blended into one number per player (`js/lineup.js`): Sleeper's and ESPN's projections count 3 each, his
-trade value 1 and his last three games 0.5. The best lineup is built from it, and each spot gets a tier against the best
+last three games 0.5 and his trade value 0.25. The best lineup is built from it, and each spot gets a tier against the best
 man left on the bench:
 
 | Tier | When |
 | --- | --- |
-| Must start | a star, or at least 99.5% sure (about 5.5 points ahead) |
+| Must start | one of the top few at his position, or at least 99.5% sure (about 5.5 points ahead) |
 | Strong start | at least 85% sure (about 2 points) |
 | Lean | at least 65% sure (about 1 point) |
 | Toss-up | anything closer |
@@ -324,9 +328,14 @@ only a little: on the 6,727 player-weeks with both, their average beat either on
 delivered about three quarters of the projected gap.
 The same data set the weight on recent form: about 7% of the blend helped slightly, 20% made the picks worse.
 
-A **star** is in the better half of the players the league starts at his position, by points a week, and is priced like
-one. He starts whenever he plays unless someone projects more than 3 points higher (`STAR_HOLD`), here and in the weekly
-to-do list. He loses that while he is more likely to miss the week than to play.
+When Sleeper and ESPN would start different players the spot is a Lean at most. In the same data, leads of two points or
+more delivered about half of what they promised when the two were split, and all of it when they agreed.
+
+The **top few** are a quarter of the players the league starts at a position, by points a week, but never fewer than 5 or
+more than 8, and they must be priced like starters. Each is a must whenever he plays, unless the man who would replace him is
+one of them too. He sits only for someone projected more than 2 points higher (`STAR_HOLD`), here and in the weekly to-do
+list. That margin is small because season-long scoring told us nothing extra in close calls. He loses all this while he is
+more likely to miss the week than to play.
 
 ## Age curves
 

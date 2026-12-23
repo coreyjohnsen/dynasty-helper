@@ -618,17 +618,17 @@ function draftOrderCard() {
   }).filter(Boolean);
   const nLocked = rows.filter(r => r.locked).length;
   const cols = [
-    { k: 'slot', h: 'Pick', num: true, sort: r => r.slot, f: r => h('b.mono', '1.' + String(r.slot).padStart(2, '0')) },
+    { k: 'slot', h: 'Pick', num: true, rank: true, sort: r => r.slot, f: r => '1.' + String(r.slot).padStart(2, '0') },
     { k: 'lock', h: '', sortable: false, f: r => r.locked
       ? h('span.tag', { style: { color: 'var(--good-text)', borderColor: 'var(--good-text)' }, title: 'No result still to come can move this slot' }, 'Locked')
       : h('span.tiny.muted', { title: 'Still depends on games to come' }, 'open') },
-    { k: 'T', h: 'Slot earned by', sort: r => r.T.name, f: r => isNarrow() ? teamLine(r.T, 24) : teamCell(r.T) },
+    { k: 'T', h: 'Slot earned by', sort: r => r.T.name, f: r => teamCell(r.T) },
     // the numbers the order is built from stay in view in the Default view too; a phone still drops them
     { k: 'rec', prio: 2, keepSimple: true, h: 'Record', sort: r => r.T.wins + 0.5 * r.T.ties, f: r => r.rec },
     { k: 'pf', prio: 2, keepSimple: true, h: 'Max PF', num: true, tip: 'Max points for: what the best possible lineup would have scored each week. This is the points number the order uses.',
-      sort: r => r.T.maxPts || r.T.fpts, f: r => fmt(r.T.maxPts || r.T.fpts, 1) },
-    { k: 'fin', prio: 2, keepSimple: true, h: 'Playoffs', sortable: false, f: r => h('span.tiny', r.finish, r.why ? h('div.tiny.muted', r.why) : null) },
-    { k: 'own', h: 'Owned by', sort: r => r.owner ? r.owner.name : '', f: r => !r.owner ? h('span.muted', 'nobody') : r.owner.rosterId === r.T.rosterId ? h('span.tiny.muted', 'own pick') : h('b.tiny', r.owner.name) },
+      sort: r => r.T.maxPts || r.T.fpts, bar: r => (r.T.maxPts || r.T.fpts) / Math.max(...rows.map(x => x.T.maxPts || x.T.fpts), 1), f: r => fmt(r.T.maxPts || r.T.fpts, 0) },
+    { k: 'fin', prio: 2, keepSimple: true, h: 'Playoffs', sortable: false, f: r => h('span', r.finish, r.why ? h('div.tiny.muted', r.why) : null) },
+    { k: 'own', h: 'Owned by', sort: r => r.owner ? r.owner.name : '', f: r => !r.owner ? h('span.muted', 'nobody') : r.owner.rosterId === r.T.rosterId ? h('span.muted', 'own pick') : h('span.row', { style: { gap: '7px', flexWrap: 'nowrap' } }, mark(r.owner), h('b', r.owner.name)) },
     { k: 'val', prio: 2, h: 'Value', num: true, sort: r => r.asset ? r.asset.value : 0, f: r => r.asset ? kfmt(r.asset.value) : '—' }
   ];
   const ruleObj = DRAFT_RULES.find(r => r.k === draftRule());

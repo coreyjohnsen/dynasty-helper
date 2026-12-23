@@ -315,12 +315,13 @@ function h2hOverall(wrap, A, B, CA, CB) {
   const hist = h2hHistory(A, B);
   if (hist.length) {
     let aw = 0, bw = 0;
+    const top = Math.max(...hist.map(g => Math.max(g.a, g.b)), 1);
     hist.forEach(g => { if (g.a > g.b) aw++; else if (g.b > g.a) bw++; });
     wrap.appendChild(card('When they have met', `${aw}–${bw} to ${aw >= bw ? A.name : B.name} this season`,
       table([
-        { k: 'week', h: 'Week', num: true, f: g => h('b.mono', g.week) },
-        { k: 'a', h: A.short, num: true, f: g => h('span.mono', { class: g.a > g.b ? 'up' : '' }, fmt(g.a, 1)) },
-        { k: 'b', h: B.short, num: true, f: g => h('span.mono', { class: g.b > g.a ? 'up' : '' }, fmt(g.b, 1)) },
+        { k: 'week', h: 'Week', num: true, rank: true, f: g => g.week },
+        { k: 'a', h: A.short, num: true, bar: g => g.a / top, barColor: () => onPage(teamKit(A)[0]), f: g => fmt(g.a, 1) },
+        { k: 'b', h: B.short, num: true, bar: g => g.b / top, barColor: () => onPage(teamKit(B)[0]), f: g => fmt(g.b, 1) },
         { k: 'd', h: 'Margin', num: true, sort: g => g.a - g.b, f: g => deltaTag(g.a - g.b, 1) }
       ], hist, { sortKey: 'week', sortDir: 1 })));
   }
@@ -379,7 +380,7 @@ function h2hWeek(wrap, A, B, CA, CB, wk) {
   bins.forEach(b => b.v /= r.n);
   wrap.appendChild(card('Margin, week ' + wk, A.name + ' to the right, ' + B.name + ' to the left. '
     + (isLive ? 'points already scored are banked; only the open slots are drawn' : 'both lineups set optimally for this week'),
-    h('div', histogram(bins, { h: 190, w: chartW(1040, 360), stretch: true, rule: 0, aria: 'margin distribution' }),
+    h('div', histogram(bins, { h: 190, rule: 0, aria: 'margin distribution' }),
       h('div.tiny.muted', { style: { marginTop: '8px' } },
         `Middle 80% of outcomes run from ${(r.loMargin >= 0 ? A.short + ' by ' : B.short + ' by ')}${fmt(Math.abs(r.loMargin), 0)} to `
         + `${(r.hiMargin >= 0 ? A.short + ' by ' : B.short + ' by ')}${fmt(Math.abs(r.hiMargin), 0)}.`))));
@@ -488,19 +489,14 @@ function simDraftCard(res) {
     (t.pickAssets || []).some(pk => pk.origRosterId !== t.rosterId && pk.season === season));
 
   const tbl = table([
-    { k: 'slot', h: isNarrow() ? 'Slot' : 'Proj. slot', num: true, sort: r => r.s.draftSlot, f: r => h('b.mono', slotLabel(r.s.draftSlot)) },
-    { k: 'name', h: 'Original owner', sort: r => r.t.name, f: r => isNarrow() ? teamLine(r.t, 24) : teamCell(r.t) },
+    { k: 'slot', h: isNarrow() ? 'Slot' : 'Proj. slot', num: true, rank: true, sort: r => r.s.draftSlot, f: r => slotLabel(r.s.draftSlot) },
+    { k: 'name', h: 'Original owner', sort: r => r.t.name, f: r => teamCell(r.t) },
     {
       k: 'likely', prio: 2, h: 'Most likely', num: true, sortable: false,
       f: r => { const m = modal(r.s.draftDist); return h('span', h('b.mono', '1.' + String(m).padStart(2, '0')), h('span.tiny.muted', ' ' + pct(r.s.draftDist[m], 0))); }
     },
     { k: 'range', prio: 2, h: 'Middle 80%', sortable: false, f: r => { const b = band(r.s.draftDist); return h('span.tiny.mono.muted', b.lo === b.hi ? String(b.lo) : b.lo + '–' + b.hi); } },
-    {
-      k: 'first', h: isNarrow() ? '1.01' : 'The 1.01', num: true, sort: r => r.s.draftDist[1],
-      f: r => h('div.meter', { style: { justifyContent: 'flex-end' } },
-        isNarrow() ? null : h('div.bar-track', { style: { width: '44px' } }, h('div.bar-fill', { style: { width: (r.s.draftDist[1] * 100) + '%', background: 'var(--s4)' } })),
-        h('span.mono', pct(r.s.draftDist[1], 0)))
-    },
+    { k: 'first', h: isNarrow() ? '1.01' : 'The 1.01', num: true, sort: r => r.s.draftDist[1], bar: r => r.s.draftDist[1], f: r => pct(r.s.draftDist[1], 0) },
     {
       k: 'top3', prio: 2, h: 'Top 3', num: true,
       sort: r => r.s.draftDist[1] + r.s.draftDist[2] + r.s.draftDist[3],

@@ -44,35 +44,39 @@ function scoreGrid() {
       el('td', el('b', l.length ? fmt(mean(l.map(x => x.pts)), 1) : '–')));
   })))));
 }
+/** Every score a team has put up, as ticks on the league's own scale, with its average in its colour. */
+function scoreStrip(l, avg, lo, hi) {
+  const x = v => 3 + (v - lo) / (hi - lo || 1) * 94;
+  return el('span.p-strip', { role: 'img', 'aria-label': `from ${fmt(Math.min(...l), 0)} to ${fmt(Math.max(...l), 0)}` }, l.map(v => el('i', { style: { left: x(v) + '%' } })), el('b', { style: { left: x(avg) + '%' } }));
+}
+/** The last few results, oldest first. */
+function formDots(l) {
+  return el('span.p-fm', l.slice(-5).map(x => el('i' + (x.w ? '.w' : x.w === false ? '.l' : ''), { title: `Week ${x.wk}: ${fmt(x.pts, 1)}` + (x.opp ? ` to ${fmt(x.vs, 1)} against ${x.opp.name}` : '') }, x.w ? 'W' : x.w === false ? 'L' : 'T')));
+}
+/** What the standings leave out: who has been lucky, how steady they are, how they are going, and how much of their best lineup they start. */
+function luckTable() {
+  const R = new Map(S.teams.map(t => [t, weekResults(t)])), all = [...R.values()].flat().map(x => x.pts), lo = Math.min(...all), hi = Math.max(...all), most = Math.max(...S.teams.map(t => Math.abs(t.luck || 0)), .5), won = t => t.wins + .5 * t.ties;
+  return table([
+    { k: 'name', h: 'Team', sort: t => t.name, f: t => teamCell(t, { sub: false }) },
+    { k: 'luck', h: 'Luck', num: true, div: true, phoneBar: true, tip: 'Wins above or below what the all-play record earns', bar: t => (t.luck || 0) / most, f: t => t.luck === null ? '–' : h('span', { class: +t.luck.toFixed(1) > 0 ? 'up' : +t.luck.toFixed(1) < 0 ? 'down' : 'flat' }, +t.luck.toFixed(1) === 0 ? '0' : sgn(t.luck, 1)) },
+    { k: 'wins', h: 'Wins', num: true, sort: won, f: t => h('b', String(won(t))) },
+    { k: 'expWins', h: 'Earned', num: true, tip: 'The wins they would have if every team played every other team each week', f: t => t.expWins === null || t.expWins === undefined ? '–' : fmt(t.expWins, 1) },
+    { k: 'allPlay', prio: 2, h: 'All-play', num: true, tip: 'Record if every team played every other team each week', f: t => t.allPlay === null ? '–' : `${t.apW}-${t.apL}` },
+    { k: 'form', prio: 2, keepSimple: true, h: 'Last five', sortable: false, f: t => formDots(R.get(t)) },
+    { k: 'avgPts', prio: 2, keepSimple: true, h: 'Average', num: true, f: t => h('b', fmt(t.avgPts, 1)) },
+    { k: 'range', prio: 2, keepSimple: true, h: 'Every score, low to high', sortable: false, f: t => { const l = R.get(t).map(x => x.pts); return l.length ? scoreStrip(l, mean(l), lo, hi) : '–'; } },
+    { k: 'ptsSd', prio: 2, h: 'Swing', num: true, tip: 'How far a usual week lands from the average: high means boom or bust', f: t => '±' + fmt(t.ptsSd, 0) },
+    { k: 'fptsAgainst', prio: 2, keepSimple: true, h: 'Points against', num: true, f: t => fmt(t.fptsAgainst, 0) },
+    { k: 'maxPts', prio: 2, keepSimple: true, h: 'Of best lineup', num: true, tip: 'Points scored as a share of the best possible lineup each week', sort: t => t.maxPts ? t.fpts / t.maxPts : 0, f: t => t.maxPts ? pct(t.fpts / t.maxPts, 0) : '–' }
+  ], S.teams, { sortKey: 'luck', sortDir: -1 });
+}
 function viewStandings() {
-  const out = h('div.pro'), race = titleRace(), wrap = el('div.p-pad.grid'), teams = S.teams.slice();
+  const out = h('div.pro'), race = titleRace(), wrap = el('div.p-pad.grid');
   if (race) out.append(race);
   out.append(wrap); wrap.append(standingsTable());
   if (!S.gamesPlayed) return out;
   const grid = scoreGrid(); if (grid) wrap.append(grid);
-  teams.sort((a, b) => (b.wins - a.wins) || (b.fpts - a.fpts));
-  const lucky = teams.slice().sort((a, b) => (b.luck || 0) - (a.luck || 0));
-
-  const cols = [
-    { k: 'rk', h: '#', num: true, sortable: false, f: (r, i) => h('b.mono', i + 1) },
-    { k: 'name', h: 'Team', sort: r => r.name, f: r => teamCell(r) },
-    S.po && S.po.real ? { k: 'po', h: 'Playoffs', sort: r => S.po.exit[r.rosterId] === undefined ? (S.po.seedOf[r.rosterId] ? 0 : 99) : -S.po.exit[r.rosterId], f: r => statusTag(r.rosterId) } : null,
-    { k: 'wins', h: 'W', num: true, f: r => h('b.mono', r.wins) },
-    { k: 'losses', h: 'L', num: true },
-    { k: 'winPct', prio: 2, h: 'Pct', num: true, f: r => r.winPct === null ? '—' : r.winPct.toFixed(3).replace(/^0/, '') },
-    { k: 'fpts', h: 'PF', num: true, f: r => fmt(r.fpts, 1) },
-    { k: 'fptsAgainst', prio: 2, keepSimple: true, h: 'PA', num: true, f: r => fmt(r.fptsAgainst, 1) },
-    { k: 'diff', prio: 2, h: 'Diff', num: true, sort: r => r.fpts - r.fptsAgainst, f: r => h('span', { class: r.fpts - r.fptsAgainst >= 0 ? 'up mono' : 'down mono' }, sgn(r.fpts - r.fptsAgainst, 1)) },
-    { k: 'avgPts', h: 'PPG', num: true, f: r => fmt(r.avgPts, 1) },
-    { k: 'ptsSd', prio: 2, h: 'Volatility', num: true, tip: 'Standard deviation of weekly scores: high means boom/bust', f: r => fmt(r.ptsSd, 1) },
-    { k: 'allPlay', prio: 2, h: 'All-play', num: true, tip: 'Record if every team played every other team each week', f: r => r.allPlay === null ? '—' : h('span', h('b.mono', pct(r.allPlay, 1)), h('span.tiny.muted', ` ${r.apW}-${r.apL}`)) },
-    { k: 'luck', prio: 2, keepSimple: true, h: 'Luck', num: true, tip: 'Wins above or below what the all-play record predicts', f: r => r.luck === null ? '—' : deltaTag(r.luck, 1, ' W') },
-    { k: 'maxPts', prio: 2, keepSimple: true, h: 'Efficiency', num: true, tip: 'Points scored as a share of the best possible lineup each week', sort: r => r.maxPts ? r.fpts / r.maxPts : 0, f: r => r.maxPts ? pct(r.fpts / r.maxPts, 1) : '—' },
-    { k: 'spark', prio: 2, h: 'Form', sortable: false, f: r => sparkline(r.weekly.filter(v => v !== null && v > 0).map(v => ({ v })), { w: 74, h: 22 }) }
-  ].filter(Boolean);
-  wrap.appendChild(card('Luck and form', 'every number here comes from weeks that are over', table(cols, teams, { sortKey: 'wins', sortDir: -1 })));
-  wrap.appendChild(card('Schedule luck', 'wins above or below what playing everyone every week would have given',
-    divBar(lucky.map(t => ({ label: t.name, v: t.luck, vl: sgn(t.luck, 1), tip: `<div class="k">${esc(t.name)}</div>Actual <b>${t.wins + 0.5 * t.ties}</b> wins<br>Expected <b>${fmt(t.expWins, 1)}</b> from all-play<br>All-play record <b>${t.apW}-${t.apL}</b>` })), { dec: 1, labelW: '170px' })));
+  wrap.appendChild(card('Luck and form', 'luck is wins above or below what playing every team every week would have earned', luckTable()));
   return out;
 }
 
