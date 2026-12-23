@@ -331,11 +331,22 @@ The same data set the weight on recent form: about 7% of the blend helped slight
 When Sleeper and ESPN would start different players the spot is a Lean at most. In the same data, leads of two points or
 more delivered about half of what they promised when the two were split, and all of it when they agreed.
 
-The **top few** are a quarter of the players the league starts at a position, by points a week, but never fewer than 5 or
-more than 8, and they must be priced like starters. Each is a must whenever he plays, unless the man who would replace him is
-one of them too. He sits only for someone projected more than 2 points higher (`STAR_HOLD`), here and in the weekly to-do
-list. That margin is small because season-long scoring told us nothing extra in close calls. He loses all this while he is
-more likely to miss the week than to play.
+The **top few** are a quarter of the players the league starts at a position, never fewer than 5 or more than 8. They are
+ranked by this season, not by price (`seasonForm` in `js/lineup.js`):
+
+- his real points a game in this league's scoring, mixed with six games' worth of his own recent weekly projections
+  (`SEASON_MIX`), so his scoring is 40% of the number after four games and 70% after fourteen;
+- times 0.9 to 1.1 for how often he scored at least as much as the league's last starter at his position that week.
+
+From the fourth week he must have played at least 40% of the weeks. Trade value plays no part. The mix comes from picking the
+top 5 to 7 at each position every week from 4 to 16 of 2024 and 2025 and seeing what they scored in the games that followed: the
+season average alone gave 17.3 a game, projections alone 17.8 and the mix 17.7, so real scoring leads without costing anything
+that shows. Weighing in consistency made no measurable difference either way; it is there because a steady starter is the point.
+Past weeks in which one of the likely men was on nobody's roster are read from Sleeper's stats (`starsLoad`).
+
+Each is a must whenever he plays, unless the man who would replace him is one of them too. He sits only for someone projected
+more than 2 points higher (`STAR_HOLD`), here and in the weekly to-do list. That margin is small because season-long scoring told
+us nothing extra in close calls. He loses all this while he is more likely to miss the week than to play.
 
 ## Age curves
 

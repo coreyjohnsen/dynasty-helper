@@ -11,8 +11,8 @@
    The sources are blended into one number per player, by weight. Each slot then gets a tier: Must start, Strong start, Lean or Toss-up. The tier is
    how likely that number has the right man (ssCallSure in lineup-sim.js), which is a different
    thing from how often he outscores the other in a single week. When Sleeper and ESPN would
-   start different men it is a Lean at most, and one of the top few at his position is a must
-   whenever he plays, unless the man behind him is too. */
+   start different men it is a Lean at most, and one of the top few at his position this season
+   (seasonForm: real scores first, trade value never) is a must whenever he plays, unless the man behind him is too. */
 const PSRC_LIST = [
   { id: 'sleeper', label: 'Sleeper (Rotowire)', short: 'Sleeper', kind: 'ext', w: 3 },
   { id: 'espn', label: 'ESPN', short: 'ESPN', kind: 'ext', w: 3 },
@@ -254,17 +254,55 @@ function psrcConfidence(cands, wk) {
 /** One of the top few starts unless someone else projects this many points more. Kept small: in close calls over 2024 and 2025
  *  the man with the better season did no better than the projections said. */
 const STAR_HOLD = 2;
-/** id -> his place at his position in points a week, for the top few: a quarter of the men this league starts there, but never
- *  fewer than 5 or more than 8. Being priced like a starter as well keeps out a backup with one good week coming, and a man
- *  more likely to miss `wk` than play is left out. */
+/** How many projected games are mixed in with the real ones: his own scoring is 40% of the number after four games and 70% after
+ *  fourteen. On 2024 and 2025 the season average alone picked clearly worse players for the weeks to come; this mix did not. */
+const SEASON_MIX = 6;
+/** How many men the league starts at a position, not counting flex spots. */
+function startedAt(pos) { return (S.teams || []).length * (S.cfg.rosterPositions || []).filter(x => x === pos || (pos === 'QB' && x === 'SUPER_FLEX')).length; }
+/** Every score of the season before `wk`: { by: id -> [{ week, pts }], line: week -> position -> what the last starter scored }. A
+ *  recorded score of anything but zero means he played. Scores of men nobody rostered come from the raw stats, once loaded. */
+let _seasonLog = { key: null, val: null };
+function seasonLog(wk) {
+  const end = Math.min(S.lastWeek || 0, wk - 1), key = [S.leagueId, end, Object.keys(WSTATS.state).filter(w => WSTATS.state[w] === 'ok').join()].join('|');
+  if (_seasonLog.key === key && _seasonLog.ref === S.matchups && _seasonLog.idx === S.index) return _seasonLog.val;
+  const by = {}, line = {};
+  for (let w = 1; w <= end; w++) {
+    const all = Object.assign({}, WSTATS.pts[w]); ((S.matchups || {})[w] || []).forEach(m => Object.assign(all, m.players_points));
+    const at = {}; POS4.forEach(p => { at[p] = []; });
+    for (const id in all) { const p = S.index[id], v = all[id]; if (!p || !at[p.pos] || !v) continue; (by[id] = by[id] || []).push({ week: w, pts: v }); at[p.pos].push(v); }
+    line[w] = {}; POS4.forEach(p => { at[p].sort((a, b) => b - a); line[w][p] = at[p][Math.min(startedAt(p), at[p].length) - 1]; });
+  }
+  _seasonLog = { key, ref: S.matchups, idx: S.index, val: { by, line } };
+  return _seasonLog.val;
+}
+/** A player's season before `wk`: games, average, how often he scored like a starter, and the `score` the top few are ranked by.
+ *  Trade value plays no part. null when there is too little to go on: from the fourth week he must have played 40% of the weeks. */
+function seasonForm(p, wk) {
+  const { by, line } = seasonLog(wk), g = by[p.id] || [], done = Math.min(S.lastWeek || 0, wk - 1), n = g.length;
+  if (done >= 3 && n < Math.max(2, done * .4)) return null;
+  const said = []; for (let w = wk; w >= 1 && said.length < 3; w--) if (p.wk && p.wk[w] && p.wk[w].p > 0) said.push(p.wk[w].p);
+  const proj = done >= 3 && said.length ? mean(said) : p.ppg || 0, tot = sum(g.map(x => x.pts)), good = g.filter(x => x.pts >= line[x.week][p.pos]).length;
+  // a man who starts every week is worth up to a tenth more than his points, one who never does a tenth less
+  return { games: n, avg: n ? tot / n : 0, good, score: (tot + SEASON_MIX * proj) / (n + SEASON_MIX) * (n ? .9 + .2 * good / n : 1) };
+}
+/** id -> his place at his position this season, for the top few: a quarter of the men this league starts there, but never fewer
+ *  than 5 or more than 8. A man more likely to miss `wk` than play is left out, and nobody moves up for it. */
 function starRanks(wk) {
-  const slots = (S.cfg.rosterPositions || []), out = new Map(), per = p => p.ppgHealthy || p.ppg || 0;
+  const out = new Map();
   POS4.forEach(pos => {
-    const started = (S.teams || []).length * slots.filter(x => x === pos || (pos === 'QB' && x === 'SUPER_FLEX')).length, n = clamp(Math.round(started / 4), 5, 8); if (!started) return;
-    Object.values(S.index).filter(p => p.pos === pos && per(p) > 0).sort((a, b) => per(b) - per(a)).slice(0, n)
-      .forEach((p, i) => { if (p.posRank && p.posRank <= Math.max(started / 2, n) * 2 && availability(p, wk) >= .5) out.set(p.id, i + 1); });
+    const started = startedAt(pos); if (!started) return;
+    const l = []; Object.values(S.index).forEach(p => { const f = p.pos === pos ? seasonForm(p, wk) : null; if (f && f.score > 0) l.push([p, f.score]); });
+    l.sort((a, b) => b[1] - a[1]).slice(0, clamp(Math.round(started / 4), 5, 8)).forEach(([p], i) => { if (availability(p, wk) >= .5) out.set(p.id, i + 1); });
   });
   return out;
+}
+/** Fetch the past weeks in which someone near the top of his position was on nobody's roster, so his early games count too. */
+function starsLoad(wk) {
+  const done = Math.min(S.lastWeek || 0, wk - 1); if (done < 1 || PSRC.pending['season:' + done]) return;
+  PSRC.pending['season:' + done] = true;
+  const near = POS4.flatMap(pos => Object.values(S.index).filter(p => p.pos === pos && p.team && (p.ppg || p.ppgHealthy)).sort((a, b) => (b.ppg || b.ppgHealthy) - (a.ppg || a.ppgHealthy)).slice(0, startedAt(pos)));
+  const need = []; for (let w = 1; w <= done; w++) if (!WSTATS.state[w] && near.some(p => !(S.matchups[w] || []).some(m => m.players_points && m.players_points[p.id] !== undefined))) need.push(w);
+  if (need.length) Promise.all(need.map(loadWeekStats)).then(ok => { if (ok.some(Boolean) && (S.view === 'lineup' || S.view === 'home')) render(); });
 }
 /** `val` with the stars held in place. For choosing who starts, never for showing points. */
 function starHeld(val, stars) { return p => { const v = val(p); return v > .05 && stars.has(p.id) ? v + STAR_HOLD : v; }; }
@@ -346,7 +384,7 @@ function srcValue(v) { return v === null || v === undefined ? '—' : fmt(v, 1);
 function slotRow(sl, wk, open, onToggle) {
   const p = sl.rec, a = sl.alt, pts = p ? (sl.locked ? pwShown(p, wk) : consensusPts(p, wk)) : 0;
   const versus = sl.kind === 'locked' ? liveBadge(p, wk) : !a && !sl.star ? el('span.p-mut', p ? 'Nobody else can play here' : 'Nobody can play here')
-    : sl.star && sl.kind === 'must' ? el('span', el('b', ord(sl.star) + ' ' + p.pos), ' in points a week') : [face(a), el('span', sl.kind === 'swap' ? ['Start ', el('b', shortName(a.name)), ' instead'] : ['over ', el('b', shortName(a.name))])];
+    : sl.star && sl.kind === 'must' ? el('span', el('b', ord(sl.star) + ' ' + p.pos), ' this season') : [face(a), el('span', sl.kind === 'swap' ? ['Start ', el('b', shortName(a.name)), ' instead'] : ['over ', el('b', shortName(a.name))])];
   return el('button.sl-r.sl-' + sl.kind + (open ? '.sl-on' : ''), { type: 'button', onclick: onToggle, 'aria-expanded': String(!!open), 'aria-label': sl.name + ': ' + (p ? p.name : 'nobody') + ', ' + CALL_WORDS[sl.kind].toLowerCase() + (sl.kind === 'swap' ? ', start ' + a.name + ' instead' : '') },
     el('span.pill.sl-s.pos-' + (p ? p.pos : 'NA'), sl.name),
     el('span.sl-m', p ? face(p) : null, el('span.p-who', el('b', p ? p.name : 'Empty'), el('small', p ? [gameWord(p, wk), p.injury ? [' ', injuryTag(p.injury, p)] : null] : 'no one set'))),
@@ -360,9 +398,14 @@ function outToggle(p, wk) {
     onclick: e => { e.stopPropagation(); setRuledOut(p, wk, !out); render(); } },
     out ? 'Mark as playing' : 'Mark as out');
 }
+/** Why he is one of the top few: his place, and the season that put him there. */
+function starWords(p, place, wk) {
+  const f = seasonForm(p, wk), lead = p.name + ' is ' + ord(place) + ' among all ' + p.pos + 's this season';
+  return lead + (f && f.games ? ': ' + fmt(f.avg, 1) + ' points a game, and a starter\'s score in ' + f.good + ' of ' + f.games + '.' : ' on projections, with no games played yet.') + ' He starts whenever he plays.';
+}
 /** The call in words: why this tier, and why even a good call can lose on the day. */
-function callWords(sl) {
-  const p = sl.rec, a = sl.alt, top = sl.star ? p.name + ' is ' + ord(sl.star) + ' among all ' + p.pos + 's in points a week, so he starts whenever he plays.' : '';
+function callWords(sl, wk) {
+  const p = sl.rec, a = sl.alt, top = sl.star ? starWords(p, sl.star, wk) : '';
   if (!a) return top || (p ? 'Nobody else on this roster can play here.' : 'Nobody on this roster can play here.');
   if (!p) return a.name + ' is the best man left for this empty spot.';
   if (sl.kind === 'swap') return a.name + ' projects ' + fmt(-sl.edge, 1) + ' more than ' + p.name + ', and there is still time to change it.';
@@ -389,7 +432,7 @@ function slotPanel(sl, wk) {
       })),
       el('div.sl-kf', w !== null && w !== undefined ? el('span', 'You win ', el('b', pct(w, 0)), i && Math.abs(w - sl.winBase) >= .005 ? el('b' + (w > sl.winBase ? '.p-up' : '.p-dn'), ' ' + sgn((w - sl.winBase) * 100, 0)) : null) : null, split ? el('span', 'Sources disagree') : null, outToggle(p, wk)));
   };
-  return el('div.sl-d', { role: 'region', 'aria-label': sl.name + ' candidates' }, head, el('p.sl-w', callWords(sl)), sl.cands.map(row), ssInsight(sl),
+  return el('div.sl-d', { role: 'region', 'aria-label': sl.name + ' candidates' }, head, el('p.sl-w', callWords(sl, wk)), sl.cands.map(row), ssInsight(sl),
     (sl.outs || []).length ? el('div.sspc-outs', el('span.p-mut', 'Not expected to play:'), sl.outs.map(p => el('span.sspc-o', pname(p, { face: false }), injuryTag(p.injury, p), outToggle(p, wk)))) : null,
     conf ? el('p.sl-n', 'The big number blends the four sources; the two projections count most and Market least. The bar is his usual range. Green marks each source’s own pick.') : null);
 }
@@ -429,7 +472,7 @@ function lineupFacts(plan, T, total, live) {
     .map(([a, b, c]) => el('div', el('b' + c, a), el('span', b))));
 }
 function startSitSlots(T, wk, act) {
-  psrcKick(wk, act);
+  psrcKick(wk, act); starsLoad(wk);
   const plan = startSitPlan(T, wk), live = wk === S.liveWeek, z = +getComputedStyle(document.documentElement).getPropertyValue('--z') || 1, side = window.innerWidth / z >= 1180;
   const total = sum(plan.map(x => x.rec ? (x.locked ? pwShown(x.rec, wk) : consensusPts(x.rec, wk)) : 0)), key = i => T.rosterId + ':' + wk + ':' + i;
   // beside the list there is always one open: the one you pressed, or the one most worth a look
@@ -438,7 +481,7 @@ function startSitSlots(T, wk, act) {
   const byes = act.filter(p => onBye(p, wk)).length;
   const list = el('section', el('h2', live ? 'Your lineup, week ' + wk : 'Best lineup, week ' + wk, el('small', (live ? 'live; ' : '') + 'press a spot to see the options' + (byes ? '; ' + byes + ' on bye' : ''))),
     el('div.sl-l', plan.map((sl, i) => slotRow(sl, wk, i === on, () => { LineupUI.openKey = !side && i === on ? null : key(i); LineupUI.drawerY = 0; render(); }))),
-    el('dl.sl-t', [['must', 'one of the best at his position, or far ahead of your bench'], ['strong', 'clearly the better projection'], ['lean', 'better, but not by much'], ['toss', 'too close to call: trust your gut']].map(([k, t]) => el('div.sl-' + k, el('dt', el('i'), CALL_WORDS[k]), el('dd', t)))), srcStrip());
+    el('dl.sl-t', [['must', 'one of the best at his position this season, or far ahead of your bench'], ['strong', 'clearly the better projection'], ['lean', 'better, but not by much'], ['toss', 'too close to call: trust your gut']].map(([k, t]) => el('div.sl-' + k, el('dt', el('i'), CALL_WORDS[k]), el('dd', t)))), srcStrip());
   return el('div.sl', lineupFacts(plan, T, total, live), el('div.sl-cols', list, side && plan[on] ? el('aside', slotPanel(plan[on], wk)) : null), !side && on >= 0 ? slotDrawer(plan[on], wk) : null);
 }
 function viewLineup() {
