@@ -49,7 +49,7 @@ function tradeEval(A, B, aOut, bOut, simN) {
       const q = price(pk);
       return Object.assign({}, pk, {
         value: q.value, dv: q.value, slot: q.slot, tier: q.tier, ownerRank: q.rank,
-        slotLabel: pk.round + '.' + String(q.slot).padStart(2, '0')
+        slotLabel: pickSlotLabel(pk.season, pk.round, q)
       });
     });
     const pickCapital = sum(priced.map(p => p.value));
@@ -205,7 +205,7 @@ function matchupBar(o) {
 function assetOfPlayer(p) { return { id: p.id, name: p.name, pos: p.pos, dv: p.dv || 0, ref: p, kind: 'player' }; }
 function assetMeta(a) {
   if (a.kind === 'faab') return 'Waiver budget';
-  const sl = a.ref ? a.ref.slotLabel : a.slotLabel, tier = a.ref ? a.ref.tier : null;
+  const sl = a.ref ? a.ref.slotLabel : a.slotLabel, tier = a.ref && a.ref.named ? a.ref.tier : null;
   return a.kind === 'pick'
     ? (sl ? `Draft pick · projects ${sl}` + (tier ? ' (' + tier + ')' : '') : 'Draft pick')
     : [a.ref.team || 'FA', a.ref.age ? fmt(a.ref.age, 0) + ' yrs' : null, a.ref.ppg ? fmt(a.ref.ppg, 1) + ' pts/wk' : null].filter(Boolean).join(' · ');

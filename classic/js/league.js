@@ -19,7 +19,7 @@ function resetLeagueState(leagueId) {
   const other = S.leagueId !== leagueId;
   S._fa = null; S._slotDemand = null; S._depth = null; S._live = null; S._wpPath = null; S._sched = null; S._trades = null;
   S._sig = null; S._tl = null; S._short = {}; S._wsAsked = {}; S.sim = null; S.weekScores = {};
-  S.po = null; S.draftNext = null; S.nextLeague = null; S.phase = 'pre'; S.seasonOver = false; S.lastPlayed = 0;
+  S.po = null; S.draftNext = null; S.draftNow = null; S.nextLeague = null; S.phase = 'pre'; S.seasonOver = false; S.lastPlayed = 0;
   WSTATS.pts = {}; WSTATS.state = {}; WSTATS.inflight = {}; WSTATS.err = {};
   PSRC.data = {}; PSRC.status = {}; PSRC.pending = {}; PSRC.espnMap = null; PSRC.espnScale = {};
   if (!other) return;
@@ -443,14 +443,15 @@ function computeStrength() {
   });
 
   // Pass 2 — price every pick off the projected finish of the team that owns its slot.
+  S.draftNow = draftAsItStands();
   const price = dyn ? pickPricer(null) : null;
   teams.forEach(t => {
     t.pickAssets = !dyn ? [] : t.picks.map(pk => {
       const q = price(pk);
       const label = pickLabel(pk);
       return Object.assign({}, pk, {
-        tier: q.tier, slot: q.slot, ownerRank: q.rank, value: q.value, label,
-        slotLabel: pk.round + '.' + String(q.slot).padStart(2, '0'),
+        tier: q.tier, slot: q.slot, named: !!q.named, settled: !!q.settled, ownerRank: q.rank, value: q.value, label,
+        slotLabel: pickSlotLabel(pk.season, pk.round, q),
         id: 'PK|' + pk.season + '|' + pk.round + '|' + pk.origRosterId,
         pos: 'PICK', name: label, dv: q.value, rv: 0
       });

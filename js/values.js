@@ -846,27 +846,48 @@ function tierWordForSlot(slot, nTeams) {
   const q = (slot - 0.5) / N;
   return q <= 1 / 3 ? 'Early' : q <= 2 / 3 ? 'Mid' : 'Late';
 }
-/** Continuous value for a pick landing at `slot` of `nTeams`. */
+/** The one smooth curve whose average over each third of a round is the Early, Mid and Late price: c + A * e^(-k * q), q from the
+ *  first pick (0) to the last (1). Three prices settle all three numbers. It is steepest at the top, so 1.01 stands well clear of the
+ *  Early price, which also covers 1.02 and 1.03. Null when the prices do not fall the way a draft does. */
+function slotCurve(E, M, L) {
+  const r = (M - L) / (E - M);
+  if (!(E > M && M > L && r < 0.97)) return null;
+  const x = Math.max(r, 0.12), k = -3 * Math.log(x), over = (E - M) / (1 - x);   // over: how far Early sits above the floor c
+  return { c: E - over, A: over * (k / 3) / (1 - x), k };
+}
+/** Prices FantasyCalc lists for exact slots of this round ("2027 Pick 1.04"), in order. It has them once a draft is close. */
+function slotPrices(season, round) {
+  const pre = season + '|' + round + '|slot', V = S.pickVals || {};
+  return Object.keys(V).filter(k => k.startsWith(pre)).map(k => [+k.slice(pre.length), V[k]]).sort((a, b) => a[0] - b[0]);
+}
+/** Value for a pick landing at `slot` of `nTeams`. The slot may be fractional while it is still an expectation. */
 function pickValueAtSlot(season, round, slot, nTeams) {
+  const exact = slotPrices(season, round);
+  if (exact.length > 1) {
+    const hi = exact.findIndex(x => x[0] >= slot);
+    if (hi < 0) return exact[exact.length - 1][1];
+    const [b, vb] = exact[hi], [a, va] = exact[Math.max(0, hi - 1)];
+    return Math.max(1, Math.round(b === a || slot <= a ? va : va + (vb - va) * (slot - a) / (b - a)));
+  }
   const c = (S.pickCurves || {})[season + '|' + round];
   if (!c) return pickValue(season, round, tierWordForSlot(slot, nTeams));
-  const N = Math.max(2, nTeams || S.cfg.actualTeams || 12);
-  const q = clamp((slot - 0.5) / N, 0, 1);
-  const qE = 1 / 6, qM = 0.5, qL = 5 / 6;
-  let v;
-  if (q <= qE) {
-    // the very top of a draft is worth more than the Early average; bounded so it cannot run away
-    const t = (qE - q) / qE;
-    v = Math.min(c.E + (c.E - c.M) * t * 0.9, c.E * 1.35);
-  } else if (q <= qM) {
-    v = c.E + (c.M - c.E) * (q - qE) / (qM - qE);
-  } else if (q <= qL) {
-    v = c.M + (c.L - c.M) * (q - qM) / (qL - qM);
-  } else {
-    const t = (q - qL) / (1 - qL);
-    v = Math.max(c.L + (c.L - c.M) * t * 0.9, c.L * 0.72);
-  }
-  return Math.max(1, Math.round(v));
+  const N = Math.max(2, nTeams || S.cfg.actualTeams || 12), q = clamp((slot - 0.5) / N, 0, 1), f = slotCurve(c.E, c.M, c.L);
+  // no curve through them: straight lines between the middles of the thirds, carried on to both ends
+  const v = f ? f.c + f.A * Math.exp(-f.k * q) : q <= 0.5 ? c.M + (c.E - c.M) * (0.5 - q) * 3 : c.M + (c.L - c.M) * (q - 0.5) * 3;
+  return Math.max(1, Math.round(clamp(v, c.L * 0.6, c.E * 1.5)));
+}
+/** Where a priced pick should land, in words: "1.03" once the next draft has an order worth naming (`named`, see pickPricer). Before
+ *  that, and for later drafts, it is only an "early 1st", and a pick already used has nothing. */
+function pickSlotLabel(season, round, q) {
+  return +season < upcomingDraftSeason() ? null : q.named ? round + '.' + String(q.slot).padStart(2, '0') : String(q.tier).toLowerCase() + ' ' + (ROUND_WORD[round] || round + 'th');
+}
+/** The order of the next rookie draft as things stand, and how much of the regular season is behind it (`sure`, 0 to 1). Once the
+ *  regular season is over the order is no longer a guess: it is who missed the playoffs, by the league's rule, then who went out when.
+ *  Worked out once per load (computeStrength), because every trade idea prices picks. */
+function draftAsItStands() {
+  if (!isDynasty() || S.draftNext || !(S.lastWeek > 0) || !(S.regEnd > 0)) return null;
+  const r = draftOrderNow();
+  return { season: upcomingDraftSeason(), slotOf: r.slotOf, locked: r.locked, sure: r.regDone ? 1 : clamp(S.lastWeek / S.regEnd, 0, 1) };
 }
 /** The season whose finish is still undecided, which is what a pick's distance is measured from. Once the season
  *  is over its finish is known, so the next year's picks are one step closer than they were a month earlier. */
@@ -904,17 +925,28 @@ function pickPricer(overrides) {
       return {
         value: pickValueAtSlot(y, pk.round, fixed, N),
         slot: fixed, slotExact: fixed, rank: N - fixed + 1,
-        tier: tierWordForSlot(fixed, N), settled: true
+        tier: tierWordForSlot(fixed, N), named: true, settled: true
       };
     }
-    if (!cache[y]) cache[y] = finishRanksFor(y, nowArr, futArr);
-    const i = idx[pk.origRosterId];
-    const rank = i === undefined ? (teams.length + 1) / 2 : cache[y][i];
-    const slot = slotForRank(rank, N);
+    // `at` is where each team is expected to pick, `place` the order that makes: one team to a slot, so there is one 1.01.
+    // Over the first half of a season the price moves from the one to the other; from then on the pick is called by its slot and
+    // costs exactly what that slot costs.
+    if (!cache[y]) {
+      const soFar = S.draftNow && S.draftNow.season === y ? S.draftNow : null;
+      const at = finishRanksFor(y, nowArr, futArr).map((rk, i) => {
+        const s = slotForRank(rk, N), t = soFar ? soFar.slotOf[teams[i].rosterId] : undefined;
+        return t === undefined ? s : s + (t - s) * soFar.sure;
+      });
+      const place = []; at.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, i], n) => place[i] = n + 1);
+      const near = soFar ? clamp(soFar.sure * 2, 0, 1) : 0;
+      cache[y] = { at: at.map((v, i) => v + (place[i] - v) * near), place, soFar, named: near === 1 };
+    }
+    const i = idx[pk.origRosterId], c = cache[y];
+    const slot = i === undefined ? (N + 1) / 2 : c.at[i];
     return {
       value: pickValueAtSlot(y, pk.round, slot, N),
-      slot: Math.round(slot), slotExact: slot, rank: rank,
-      tier: tierWordForSlot(slot, N)
+      slot: i === undefined ? Math.round(slot) : c.place[i], slotExact: slot, rank: N - slot + 1,
+      tier: tierWordForSlot(slot, N), named: c.named && i !== undefined, settled: !!(c.soFar && c.soFar.sure === 1 && c.soFar.locked[pk.origRosterId])
     };
   };
 }
