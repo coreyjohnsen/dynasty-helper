@@ -31,15 +31,15 @@ function simReplayView(sim) {
   // ---- final table ----
   wrap.appendChild(card('Final standings', 'division winners take the top seeds' + (sim.nDiv > 1 ? '' : ' (this league has no divisions)'),
     table([
-      { k: 'seed', h: 'Seed', num: true, f: r => h('b.mono', r.seed) },
+      { k: 'seed', h: 'Seed', num: true, rank: true, f: r => r.seed },
       {
-        k: 'name', h: 'Team', sort: r => r.team.name, f: r => h('div.row', { style: { gap: '6px' } }, isNarrow() ? teamLine(r.team, 24) : teamCell(r.team),
+        k: 'name', h: 'Team', sort: r => r.team.name, f: r => h('div.row', { style: { gap: '6px' } }, teamCell(r.team),
           r.divWinner && !isNarrow() ? h('span.tag', 'div') : null,
           sim.field.includes(r) ? h('span.tag', { title: 'made the playoffs', style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, isNarrow() ? 'PO' : 'playoffs') : null)
       },
       { k: 'w', h: 'W', num: true, f: r => h('b.mono', r.w) },
       { k: 'l', h: 'L', num: true },
-      { k: 'pf', h: 'PF', num: true, f: r => fmt(r.pf, 1) },
+      { k: 'pf', h: 'Points', num: true, bar: r => r.pf / Math.max(...sim.standings.map(x => x.pf), 1), f: r => fmt(r.pf, 0) },
       { k: 'pa', prio: 2, h: 'PA', num: true, f: r => fmt(r.pa, 1) },
       { k: 'diff', prio: 2, h: 'Diff', num: true, sort: r => r.pf - r.pa, f: r => h('span', { class: r.pf - r.pa >= 0 ? 'up mono' : 'down mono' }, sgn(r.pf - r.pa, 1)) },
       { k: 'best', prio: 2, h: 'Best week', num: true, f: r => r.best ? h('span', fmt(r.best, 1), h('span.tiny.muted', ' wk' + r.bestWeek)) : '—' },
@@ -56,16 +56,16 @@ function simReplayView(sim) {
   const weekBlocks = shown.map(w => h('div', { style: { marginBottom: '14px' } },
     h('div.row', { style: { marginBottom: '5px', gap: '8px' } },
       h('b', 'Week ' + w.week),
-      w.actual ? h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, 'actual result') : h('span.tag', 'simulated'),
+      w.actual ? h('span.tag', 'actual result') : h('span.tag', 'simulated'),
       h('span.tiny.muted', w.games.length + ' games')),
-    h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(268px,100%),1fr))', gap: '7px' } },
+    h('div.wk-g',
       w.games.map(g => {
         const rowFor = (rid, pts, top, won) => h('div.row', { style: { justifyContent: 'space-between', gap: '8px', opacity: won ? 1 : .6 } },
           h('div.row', { style: { gap: '7px', minWidth: 0, flexWrap: 'nowrap' } },
-            S.teamById[rid] ? teamFace(S.teamById[rid], 22) : null,
-            h('span', { style: { fontWeight: won ? 660 : 500, fontSize: '12.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, nameOf(rid))),
-          h('b.mono', { style: { fontSize: '12.5px' } }, fmt(pts, 1)));
-        const el = h('div', { style: { border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: '7px 9px', background: 'var(--surface-1)' }, tabindex: 0 },
+            S.teamById[rid] ? teamFace(S.teamById[rid], 26) : null,
+            h('span', { style: { fontWeight: won ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, nameOf(rid))),
+          h('b', fmt(pts, 1)));
+        const el = h('div.wk-c', { tabindex: 0 },
           rowFor(g.a, g.aPts, g.aTop, g.win === g.a),
           rowFor(g.b, g.bPts, g.bTop, g.win === g.b));
         bindTT(el, `<div class="k">Week ${w.week}${w.actual ? ' · actual' : ''}</div>` +

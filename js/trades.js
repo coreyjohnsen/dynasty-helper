@@ -92,7 +92,7 @@ function viewTrades() {
   // ---- manager table ----
   wrap.appendChild(card('Managers', 'value figures are at today\'s prices', table([
     { k: 'name', h: 'Manager', sort: r => r.team.name, f: r => teamCell(r.team) },
-    { k: 'n', h: 'Trades', num: true, f: r => h('b.mono', r.n) },
+    { k: 'n', h: 'Trades', num: true, bar: r => r.n / Math.max(...list.map(x => x.n), 1), f: r => r.n },
     { k: 'grade', h: 'Avg grade', sort: r => r.avgScore === null ? -99 : r.avgScore, f: r => r.grade ? gradeChip(r.grade) : h('span.muted.tiny', '—') },
     { k: 'net', h: 'Net value', num: true, f: r => r.n ? deltaTag(r.net, 0) : h('span.muted.tiny', '—') },
     { k: 'record', prio: 2, h: 'Won / lost', sortable: false, f: r => r.n ? h('span.mono', r.wins + ' – ' + r.losses) : '—' },

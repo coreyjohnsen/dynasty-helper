@@ -64,29 +64,16 @@ function viewPower() {
   }
 
   const cols = [
-    { k: 'i', h: '#', num: true, f: r => h('b.mono', r.i), sortable: false },
-    { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },
-    isDynasty() ? { k: 'window', prio: 2, h: 'Window', sort: r => r.t.window, f: r => h('span.tag', r.t.window) } : null,
-    {
-      k: 'rating', h: (future ? 'Future' : 'Power') + (isNarrow() ? '' : ' rating'), num: true,
-      // the bar is 70px of a 390px screen; the number carries the same information
-      f: r => h('div.meter', { style: { justifyContent: 'flex-end' } },
-        isNarrow() ? null : h('div.bar-track', { style: { width: '70px' } }, h('div.bar-fill', { style: { width: clamp((r.rating - 20) / 60 * 100, 3, 100) + '%', background: r.i <= 3 ? 'var(--s1)' : 'var(--seq-300)' } })),
-        h('b.mono', fmt(r.rating, 1)))
-    },
-    { k: 'proj', prio: 2, h: 'Proj lineup', num: true, tip: 'Projected points per week from the optimal lineup', f: r => fmt(future ? r.t.future : r.t.now, 1) },
-    { k: 'value', prio: 2, h: isDynasty() ? 'Capital' : 'Value', num: true, tip: isDynasty() ? 'Total dynasty trade value incl. picks' : 'Total redraft trade value of the roster', f: r => kfmt(Math.round(r.t.totalValue)) },
-    { k: 'rec', prio: 2, h: 'Record', sort: r => r.t.winPct === null ? -1 : r.t.winPct, f: r => `${r.t.wins}-${r.t.losses}${r.t.ties ? '-' + r.t.ties : ''}` },
-    off ? { k: 'fin', prio: 2, h: 'Finish', sortable: false, f: r => statusTag(r.t.rosterId) } : null,
+    { k: 'i', h: '#', num: true, rank: true, f: r => r.i, sortable: false },
+    { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t, { sub: isNarrow() ? recordOf(r.t) : (r.t.window ? r.t.window + ', ' : '') + recordOf(r.t) }) },
+    { k: 'rating', h: (future ? 'Future' : 'Power') + (isNarrow() ? '' : ' rating'), num: true, bar: r => (r.rating - 20) / 60, f: r => fmt(r.rating, 1) },
+    { k: 'proj', prio: 2, keepSimple: true, h: 'Points a week', sort: r => future ? r.t.future : r.t.now, num: true, tip: 'Projected points per week from the optimal lineup', f: r => fmt(future ? r.t.future : r.t.now, 1) },
+    { k: 'value', prio: 2, keepSimple: true, sort: r => r.t.totalValue, h: isDynasty() ? 'Capital' : 'Value', num: true, tip: isDynasty() ? 'Total dynasty trade value incl. picks' : 'Total redraft trade value of the roster', f: r => kfmt(Math.round(r.t.totalValue)) },
+    off ? { k: 'fin', prio: 2, keepSimple: true, h: 'Finish', sortable: false, f: r => statusTag(r.t.rosterId) } : null,
     off ? null : { k: 'pwins', prio: 2, h: 'Proj W', num: true, tip: 'Projected final regular-season wins', f: r => fmt(r.s.wins, 1) },
-    off ? null : {
-      k: 'playoff', h: 'Playoffs', num: true, sort: r => r.s.playoff,
-      f: r => h('div.meter', { style: { justifyContent: 'flex-end' } },
-        isNarrow() ? null : h('div.bar-track', { style: { width: '54px' } }, h('div.bar-fill', { style: { width: (r.s.playoff * 100) + '%', background: r.s.playoff > .6 ? 'var(--good)' : r.s.playoff > .25 ? 'var(--s4)' : 'var(--s8)' } })),
-        h('span.mono', { style: isNarrow() ? { color: r.s.playoff > .6 ? 'var(--good-text)' : r.s.playoff < .25 ? 'var(--bad-text)' : null, fontWeight: 620 } : null }, pct(r.s.playoff, 0)))
-    },
+    off ? null : { k: 'playoff', h: 'Playoffs', num: true, sort: r => r.s.playoff, bar: r => r.s.playoff, f: r => pct(r.s.playoff, 0) },
     off ? null : { k: 'bye', prio: 2, h: 'Bye', num: true, sort: r => r.s.bye, f: r => pct(r.s.bye, 0) },
-    off ? null : { k: 'title', h: 'Title', num: true, sort: r => r.s.title, f: r => h('b.mono', { style: { color: r.s.title > .18 ? 'var(--good-text)' : null } }, pct(r.s.title, 1)) }
+    off ? null : { k: 'title', h: 'Title', num: true, sort: r => r.s.title, f: r => h('b', pct(r.s.title, 1)) }
   ].filter(Boolean);
   if (HYP.on && HYP.base && hypCount()) {
     cols.push({
@@ -98,55 +85,26 @@ function viewPower() {
       }
     });
   }
-  /* Simple mode reads the table back as a leaderboard: badge, name, one bar and
-     the two numbers anyone actually quotes. */
-  const rankList = () => h('div', rows.map(r => {
-    const t = r.t;
-    return h('div.rankrow', { style: { cursor: 'pointer' }, onclick: () => { RosterUI.team = t.rosterId; S.view = 'roster'; render(); window.scrollTo(0, 0); } },
-      h('div.pos', r.i),
-      h('div.row', { style: { gap: '11px', minWidth: 0 } },
-        teamFace(t, 32),
-        h('div', { style: { minWidth: 0 } },
-          h('div', { style: { fontWeight: 620, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, t.name),
-          h('div.tiny.muted', (t.window ? t.window + ' · ' : '') + t.wins + '-' + t.losses))),
-      h('div.hidenarrow',
-        h('div.bar-track', { style: { height: '9px' } },
-          h('div.bar-fill', { style: { width: clamp((r.rating - 20) / 60 * 100, 4, 100) + '%', background: r.i <= 3 ? 'var(--s1)' : 'var(--seq-300)' } })),
-        h('div.tiny.muted', { style: { marginTop: '3px' } }, fmt(r.rating, 1) + ' rating')),
-      // the two numbers the dense table shows that this view was dropping
-      h('div.rankstats.hidenarrow',
-        bindTT(h('div', h('b.mono', fmt(future ? t.future : t.now, 1)), h('div.tiny.muted', 'proj pts/wk')),
-          `<div class="k">Projected lineup</div>Points per week from the best legal lineup on this roster.`),
-        bindTT(h('div', h('b.mono', kfmt(Math.round(t.totalValue))), h('div.tiny.muted', isDynasty() ? 'capital' : 'value')),
-          `<div class="k">${capitalLabel()}</div>` + (isDynasty()
-            ? `Players <b>${kfmt(Math.round(t.rosterValue))}</b> plus picks <b>${kfmt(Math.round(t.pickCapital))}</b>`
-            : 'Every rostered player at today\'s redraft market.'))),
-      h('div', { style: { textAlign: 'right' } },
-        h('b.mono', { style: { fontSize: '16px' } }, r.s && !off ? pct(r.s.playoff, 0) : fmt(r.rating, 1)),
-        h('div.tiny.muted', off ? finishLabel(r.t.rosterId).toLowerCase() : r.s ? 'playoffs · ' + pct(r.s.title, 1) + ' title' : 'rating')));
-  }));
   wrap.appendChild(card(future ? 'Future power rankings' : 'Power rankings',
     future ? '2–3 years out: age-adjusted lineup value plus draft capital' : null,
-    isSimple() ? rankList() : table(cols, rows, { sortKey: 'rating', sortDir: -1 })));
+    table(cols, rows, { sortKey: 'rating', sortDir: -1 })));
 
   if (!future) {
     // odds composition + weekly trajectory
-    const oddsRows = off ? [] : rows.map(r => h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,150px) minmax(0,1fr) auto', gap: '9px', alignItems: 'center', padding: '2px 0' } },
-      h('div.tiny', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.t.name),
-      oddsBar([
-        { v: r.s.title, color: 'var(--seq-650)', tip: `<div class="k">${esc(r.t.name)}</div>Wins it all: <b>${pct(r.s.title, 1)}</b>` },
-        { v: Math.max(0, r.s.final - r.s.title), color: 'var(--seq-450)', tip: `<div class="k">${esc(r.t.name)}</div>Loses the final: <b>${pct(r.s.final - r.s.title, 1)}</b>` },
-        { v: Math.max(0, r.s.semi - r.s.final), color: 'var(--seq-300)', tip: `<div class="k">${esc(r.t.name)}</div>Out in the semis: <b>${pct(r.s.semi - r.s.final, 1)}</b>` },
-        { v: Math.max(0, r.s.playoff - r.s.semi), color: 'var(--seq-150)', tip: `<div class="k">${esc(r.t.name)}</div>Out in round 1: <b>${pct(r.s.playoff - r.s.semi, 1)}</b>` },
-        { v: Math.max(0, 1 - r.s.playoff), color: 'var(--div-neutral)', tip: `<div class="k">${esc(r.t.name)}</div>Misses the playoffs: <b>${pct(1 - r.s.playoff, 1)}</b>` }
-      ], { h: 11 }),
-      h('span.tiny.mono.sec', { style: { textAlign: 'right' } }, pct(r.s.playoff, 0) + ' / ' + pct(r.s.title, 1))));
-    if (!off) wrap.appendChild(card('How each season ends', sim.n.toLocaleString() + ' simulations',
-      h('div', { style: { display: 'grid', gap: '3px' } }, oddsRows,
-        h('div.legend', { style: { marginTop: '10px' } },
-          [['Champion', 'var(--seq-650)'], ['Lost final', 'var(--seq-450)'], ['Lost semi', 'var(--seq-300)'], ['Lost round 1', 'var(--seq-150)'], ['Missed', 'var(--div-neutral)']]
-            .map(([n, c]) => h('span', h('i', { style: { background: c } }), n))),
-        h('div.tiny.muted', { style: { marginTop: '6px' } }, 'Right column: playoff odds / title odds.'))));
+    const parts = r => [
+      { v: r.s.title, k: 1, tip: `<div class="k">${esc(r.t.name)}</div>Wins it all: <b>${pct(r.s.title, 1)}</b>` },
+      { v: Math.max(0, r.s.final - r.s.title), k: .7, tip: `<div class="k">${esc(r.t.name)}</div>Loses the final: <b>${pct(r.s.final - r.s.title, 1)}</b>` },
+      { v: Math.max(0, r.s.semi - r.s.final), k: .45, tip: `<div class="k">${esc(r.t.name)}</div>Out in the semis: <b>${pct(r.s.semi - r.s.final, 1)}</b>` },
+      { v: Math.max(0, r.s.playoff - r.s.semi), k: .24, tip: `<div class="k">${esc(r.t.name)}</div>Out in round 1: <b>${pct(r.s.playoff - r.s.semi, 1)}</b>` },
+      { v: Math.max(0, 1 - r.s.playoff), k: 0, tip: `<div class="k">${esc(r.t.name)}</div>Misses the playoffs: <b>${pct(1 - r.s.playoff, 1)}</b>` }
+    ];
+    if (!off) wrap.appendChild(card('How each season ends', sim.n.toLocaleString() + ' simulations', h('div', table([
+      { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t, { sub: false }) },
+      { k: 'ends', h: 'Champion to missed', sortable: false, f: r => oddsBar(parts(r)) },
+      { k: 'playoff', prio: 2, keepSimple: true, h: 'Playoffs', num: true, sort: r => r.s.playoff, f: r => pct(r.s.playoff, 0) },
+      { k: 'title', h: 'Title', num: true, sort: r => r.s.title, f: r => h('b', pct(r.s.title, 1)) }
+    ], rows, { sortKey: 'title', sortDir: -1 }),
+      h('div.legend.ob-k', [['Champion', 1], ['Lost the final', .7], ['Lost the semifinal', .45], ['Lost in round 1', .24], ['Missed', 0]].map(([n, k]) => el('span', el('i', { style: { '--k': k * 100 + '%' } }), n))))));
 
     if (S.lastWeek >= 2) wrap.appendChild(weeklyTrajectory());
   } else {
@@ -154,7 +112,7 @@ function viewPower() {
       proOnly(dynOnly(card('Contend vs. build', 'each team\'s two-axis position', contendMatrix()))),
       card('Draft capital', 'total value of picks held', barList(
         S.teams.slice().sort((a, b) => b.pickCapital - a.pickCapital).map(t => ({
-          label: t.name, v: t.pickCapital, vl: kfmt(Math.round(t.pickCapital)),
+          t, label: t.name, v: t.pickCapital, vl: kfmt(Math.round(t.pickCapital)),
           tip: `<div class="k">${esc(t.name)}</div>` + (t.pickAssets.length ? t.pickAssets.slice(0, 12).map(p => `${p.label}: <b>${kfmt(Math.round(p.value))}</b>`).join('<br>') : 'No future picks')
         })), { labelW: '150px', dec: 0 })))
     );
@@ -163,21 +121,20 @@ function viewPower() {
 }
 function weeklyTrajectory() {
   const teams = S.teams.slice().sort((a, b) => a.powerRank - b.powerRank);
-  const shown = teams.slice(0, 3).concat(teams.slice(-1));
-  const colors = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s8)'];
+  const me = S.teamById[S.myRosterId], shown = (me ? [me] : []).concat(teams.filter(t => t !== me)).slice(0, 4), colors = lineColors(shown);
   const series = shown.map((t, i) => ({
-    name: t.short, color: colors[i],
+    name: t.short, color: colors[i], width: t === me ? 3.4 : 2,
     points: t.weekly.map((v, w) => v === null || v <= 0 ? null : ({ x: w + 1, y: v, label: 'Week ' + (w + 1) })).filter(Boolean)
   })).filter(s => s.points.length);
   const rows = teams.map(t => ({ t, ...t }));
   const tbl = table([
-    { k: 'name', h: 'Team', sort: r => r.t.name, f: r => r.t.name },
+    { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t, { sub: false }) },
     ...Array.from({ length: S.lastWeek }, (_, i) => ({ k: 'w' + (i + 1), h: 'W' + (i + 1), num: true, sort: r => r.t.weekly[i] || 0, f: r => r.t.weekly[i] ? fmt(r.t.weekly[i], 1) : '—' })),
     { k: 'avg', h: 'Avg', num: true, sort: r => r.t.avgPts, f: r => h('b.mono', fmt(r.t.avgPts, 1)) }
   ], rows, { sortKey: 'avg', sortDir: -1 });
   const wt = withTable(h('div', lineChart(series, { h: 240, yFmt: v => fmt(v, 0), xFmt: v => 'Wk ' + fmt(v, 0), xTicks: Math.min(S.lastWeek - 1, 8), aria: 'weekly scores' }),
-    h('div.legend', { style: { marginTop: '8px' } }, shown.map((t, i) => h('span', h('i', { style: { background: colors[i] } }), t.name)))), tbl);
-  return card('Weekly scoring', '(every team is in the table view)', wt.body, wt.btn);
+    teamLegend(shown, colors)), tbl);
+  return card('Weekly scoring', (me ? 'your team and the three highest rated others' : 'the four highest rated teams') + ', every team is in the table view', wt.body, wt.btn);
 }
 function contendMatrix() {
   const teams = S.teams;
@@ -194,7 +151,7 @@ function contendMatrix() {
   [['Contend now', X(0) + 8, m.t + 14, 'start'], ['Rebuild', m.l + 8, m.t + ih - 8, 'start'], ['Win-now, thin future', X(0) + 8, m.t + ih - 8, 'start'], ['Young, not ready', m.l + 8, m.t + 14, 'start']]
     .forEach(([tx, x, y, a]) => { const t = svg('text', { class: 'ax', x, y, 'text-anchor': a, opacity: .8 }); t.textContent = tx; g.appendChild(t); });
   teams.forEach(t => {
-    const c = svg('circle', { cx: X(t.powerZ), cy: Y(t.futureZ), r: 6.5, fill: 'var(--s1)', stroke: 'var(--surface-1)', 'stroke-width': 2 });
+    const c = svg('circle', { cx: X(t.powerZ), cy: Y(t.futureZ), r: 7.5, fill: onPage(teamKit(t)[0]), stroke: 'var(--surface-1)', 'stroke-width': 2 });
     const hit = svg('circle', { cx: X(t.powerZ), cy: Y(t.futureZ), r: 14, fill: 'transparent' });
     hit.addEventListener('mousemove', e => ttShow(e, `<div class="k">${esc(t.name)}</div>Now <b>${fmt(t.power, 1)}</b> (#${t.powerRank})<br>Future <b>${fmt(t.futurePower, 1)}</b> (#${t.futureRank})<br>Window <b>${t.window}</b>`));
     hit.addEventListener('mouseleave', ttHide);

@@ -127,7 +127,7 @@ function histName(m) { return m ? (useUsernames() ? m.user : m.team) : '?'; }
 function histFace(m, size) {
   // a manager still in the league gets the league's own badge colours
   const t = S.teams.find(x => x.ownerId === m.oid);
-  return teamFace(t || { short: abbrev(histName(m), '?'), avatar: m.avatar, rosterId: 7 }, size || 24);
+  return teamFace(t || { short: abbrev(histName(m), '?'), avatar: m.avatar, rosterId: 7 }, size || 30);
 }
 
 function viewHistory() {
@@ -162,7 +162,7 @@ function viewHistory() {
   const champRows = D.seasons.map(s => ({ s, c: s.champion ? s.mgr[s.champion] : null, r: s.runnerUp ? s.mgr[s.runnerUp] : null, mine: s.mgr[myOid] || null }));
   wrap.appendChild(card('Champions', 'every season this league has on Sleeper, newest first',
     table([
-      { k: 'season', h: 'Season', sort: r => r.s.season, f: r => h('b.mono', r.s.season) },
+      { k: 'season', h: 'Season', sort: r => r.s.season, f: r => h('b.rec-n', r.s.season) },
       { k: 'champ', h: 'Champion', sort: r => r.c ? histName(r.c) : '', f: r => r.c
         ? h('div.row', { style: { gap: '8px', flexWrap: 'nowrap' } }, histFace(r.c), h('span', h('b', histName(r.c)), h('span.tiny.muted', ' ' + r.c.w + '-' + r.c.l + (r.c.t ? '-' + r.c.t : ''))))
         : h('span.tiny.muted', r.s.season === String(S.season) ? 'in progress' : 'no bracket on Sleeper') },
@@ -181,7 +181,7 @@ function viewHistory() {
       { k: 'm', h: 'Manager', sort: r => histName(r.m), f: r => h('div.row', { style: { gap: '8px', flexWrap: 'nowrap' } }, histFace(r.m), h('span', { style: r.oid === myOid ? { fontWeight: 700 } : null }, histName(r.m))) },
       { k: 'seasons', prio: 2, h: 'Seasons', num: true, sort: r => r.seasons, f: r => r.seasons },
       { k: 'rec', h: 'Record', num: true, sort: r => r.pct, f: r => h('span.mono', `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`) },
-      { k: 'pct', h: 'Win %', num: true, sort: r => r.pct, f: r => pct(r.pct, 0) },
+      { k: 'pct', h: 'Win %', num: true, sort: r => r.pct, bar: r => r.pct, f: r => pct(r.pct, 0) },
       { k: 'ppg', prio: 2, h: 'Pts/game', num: true, sort: r => r.ppg, f: r => fmt(r.ppg, 1) },
       { k: 'po', prio: 2, h: 'Playoffs', num: true, sort: r => r.playoffs, f: r => r.playoffs },
       { k: 'fin', prio: 2, h: 'Finals', num: true, sort: r => r.finals, f: r => r.finals },
@@ -200,7 +200,7 @@ function viewHistory() {
         opts.map(o => h('option', { value: o.oid, selected: o.oid === who }, o.label + (o.oid === myOid ? ' (you)' : ''))))),
       vs.length ? table([
         { k: 'm', h: 'Against', sort: r => histName(r.m), f: r => h('div.row', { style: { gap: '8px', flexWrap: 'nowrap' } }, histFace(r.m), histName(r.m)) },
-        { k: 'rec', h: 'Record', num: true, sort: r => r.gp ? (r.w + 0.5 * r.t) / r.gp : 0, f: r => h('b.mono', { class: r.w > r.l ? 'up' : r.w < r.l ? 'down' : '' }, `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`) },
+        { k: 'rec', h: 'Record', num: true, sort: r => r.gp ? (r.w + 0.5 * r.t) / r.gp : 0, bar: r => r.gp ? (r.w + 0.5 * r.t) / r.gp : 0, f: r => h('b.mono', { class: r.w > r.l ? 'up' : r.w < r.l ? 'down' : '' }, `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`) },
         { k: 'pf', prio: 2, h: 'Points for', num: true, sort: r => r.pf, f: r => fmt(r.pf, 1) },
         { k: 'pa', prio: 2, h: 'Against', num: true, sort: r => r.pa, f: r => fmt(r.pa, 1) },
         { k: 'po', h: 'Playoffs', num: true, sort: r => r.pw - r.pl, f: r => r.pw || r.pl ? h('span.mono', r.pw + '-' + r.pl) : h('span.muted', '—') }
@@ -212,8 +212,8 @@ function viewHistory() {
     const low = D.weekly.filter(x => x.pts > 0).sort((a, b) => a.pts - b.pts).slice(0, 5);
     const blow = D.weekly.filter(x => x.pts > x.opts).sort((a, b) => (b.pts - b.opts) - (a.pts - a.opts)).slice(0, 5);
     const line = (x, extra) => h('div.row', { style: { gap: '8px', flexWrap: 'nowrap', padding: '5px 0', borderBottom: '1px solid var(--border)' } },
-      histFace(L(x.oid), 22), h('span', { style: { flex: 1, minWidth: 0 } }, h('b', histName(L(x.oid))), h('span.tiny.muted', ' ' + x.season + ' week ' + x.wk + ' vs ' + histName(L(x.opp)))),
-      h('b.mono', extra));
+      histFace(L(x.oid)), h('span', { style: { flex: 1, minWidth: 0 } }, h('b', histName(L(x.oid))), h('span.tiny.muted', { style: { display: 'block' } }, '' + x.season + ' week ' + x.wk + ' vs ' + histName(L(x.opp)))),
+      h('b.rec-n', extra));
     wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(300px,100%),1fr))' } },
       card('Highest scores', 'regular season, every season', top.map(x => line(x, fmt(x.pts, 1)))),
       card('Biggest blowouts', 'winning margin', blow.map(x => line(x, '+' + fmt(x.pts - x.opts, 1)))),

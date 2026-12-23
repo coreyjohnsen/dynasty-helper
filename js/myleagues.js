@@ -104,7 +104,7 @@ function viewMyLeagues() {
       { k: 'p', h: 'Player', sort: r => r.p.name, f: r => h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, posPill(r.p.pos), pname(r.p), injuryTag(r.p.injury, r.p)) },
       { k: 'n', h: 'Leagues', num: true, sort: r => r.in.length, f: r => h('b', r.in.length + ' of ' + L.length) },
       { k: 'share', prio: 2, h: 'Share', num: true, sort: r => r.in.length / L.length, f: r => pct(r.in.length / L.length, 0) },
-      { k: 'dv', h: 'Value each', num: true, sort: r => r.p.dv || 0, f: r => kfmt(Math.round(r.p.dv || 0)) },
+      { k: 'dv', h: 'Value each', num: true, sort: r => r.p.dv || 0, bar: r => (r.p.dv || 0) / Math.max(...multi.map(x => x.p.dv || 0), 1), f: r => kfmt(Math.round(r.p.dv || 0)) },
       { k: 'where', prio: 2, h: 'Where', f: r => h('span.tiny.muted', r.in.map(x => x.name).join(' · ')) }
     ], multi.slice(0, 60), { sortKey: 'n', sortDir: -1 })
       : h('div.empty', L.length < 2 ? 'You are in one league this season, so there is nothing to compare.' : 'No player is on your roster in more than one league.')));

@@ -17,19 +17,27 @@ test('two projections that disagree about a player make the call less sure', () 
   // but a wide disagreement does not turn a big gap into a coin flip
   assert.equal(callTier(ssCallSure(20, err(30, 10), 11, err(11, 11)), false), 'strong');
 });
-const league = () => {
-  S.cfg = { rosterPositions: ['RB', 'RB', 'BN', 'BN'] }; S.teams = Array.from({ length: 2 }, () => ({})); S.index = {};
-  // two teams starting two each: the best two are stars
-  [['ace', 20, 1], ['good', 15, 2], ['fill', 13, 9], ['spot', 11, 60]].forEach(([id, ppg, posRank]) => { S.index[id] = { id, pos: 'RB', ppg, posRank }; });
-};
-test('a star starts through a poor projection, but not when someone is far ahead or he is not playing', () => {
-  league(); const stars = starRanks(5); assert.deepEqual([...stars.keys()], ['ace', 'good']); assert.equal(callTier(.2, true), 'must');
-  const start = wk => optimalLineup(Object.values(S.index), starHeld(p => wk[p.id], stars)).map(x => x.player.id).sort().join();
-  assert.equal(start({ ace: 10, good: 14, fill: 12, spot: 11.5 }), 'ace,good');
-  assert.equal(start({ ace: 10, good: 14, fill: 10.5 + STAR_HOLD, spot: 1 }), 'fill,good');
-  assert.equal(start({ ace: 0, good: 14, fill: 2, spot: 1 }), 'fill,good');
+test('when the two projections would start different men, the call is a lean at most', () => {
+  assert.equal(callTier(.999, false, true), 'lean'); assert.equal(callTier(.9, false, true), 'lean'); assert.equal(callTier(.6, false, true), 'toss');
 });
-test('a backup with one big projection is not a star, and nor is a star likely to miss the week', () => {
-  league(); S.index.spot.ppg = 25; assert.ok(!starRanks(5).has('spot'));
-  league(); S.index.ace.inj = { kind: 'weeks', cw: 5, R: 9, s: 1 }; assert.ok(!starRanks(5).has('ace')); assert.ok(starRanks(12).has('ace'));
+/** Twelve teams starting two backs each: the top six of 24. b1 scores 20 a week, b2 19, and so on. */
+const league = () => {
+  S.cfg = { rosterPositions: ['RB', 'RB', 'BN', 'BN'] }; S.teams = Array.from({ length: 12 }, () => ({})); S.index = {};
+  for (let i = 1; i <= 15; i++) S.index['b' + i] = { id: 'b' + i, pos: 'RB', ppg: 21 - i, posRank: i };
+};
+test('only the top few at a position are automatic, five to eight of them whatever the league', () => {
+  league(); assert.deepEqual([...starRanks(5)], [1, 2, 3, 4, 5, 6].map(i => ['b' + i, i]));
+  S.cfg.rosterPositions = ['RB', 'BN']; assert.equal(starRanks(5).size, 5);
+  S.cfg.rosterPositions = ['RB', 'RB', 'RB', 'RB', 'BN']; assert.equal(starRanks(5).size, 8);
+});
+test('one of them starts through a poor projection, but not when someone is far ahead or he is not playing', () => {
+  league(); const stars = starRanks(5), men = ['b1', 'b9', 'b10'].map(id => S.index[id]);
+  const start = wk => optimalLineup(men, starHeld(p => wk[p.id], stars)).map(x => x.player.id).sort().join();
+  assert.equal(start({ b1: 10, b9: 14, b10: 11.5 }), 'b1,b9');
+  assert.equal(start({ b1: 10, b9: 14, b10: 10.5 + STAR_HOLD }), 'b10,b9');
+  assert.equal(start({ b1: 0, b9: 14, b10: 2 }), 'b10,b9');
+});
+test('a backup with one big week coming is not one of them, and nor is a man likely to miss the week', () => {
+  league(); Object.assign(S.index.b15, { ppg: 25, posRank: 60 }); assert.ok(!starRanks(5).has('b15'));
+  league(); S.index.b1.inj = { kind: 'weeks', cw: 5, R: 9, s: 1 }; assert.ok(!starRanks(5).has('b1')); assert.ok(starRanks(12).has('b1'));
 });

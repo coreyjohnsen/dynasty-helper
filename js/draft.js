@@ -48,7 +48,7 @@ function viewDraft() {
   const surColor = (s) => {
     const t = clamp(Math.abs(s) / maxAbs, 0, 1);
     const a = 0.10 + t * 0.55;
-    return s >= 0 ? `color-mix(in srgb, var(--s1) ${Math.round(a * 100)}%, var(--surface-1))` : `color-mix(in srgb, var(--s8) ${Math.round(a * 100)}%, var(--surface-1))`;
+    return s >= 0 ? `color-mix(in srgb, var(--good) ${Math.round(a * 100)}%, var(--bg))` : `color-mix(in srgb, var(--critical) ${Math.round(a * 100)}%, var(--bg))`;
   };
   const rounds = Math.max(...picks.map(p => p.round));
   const perRound = Math.max(...picks.map(p => p.draft_slot || 1), S.teams.length);
@@ -57,7 +57,7 @@ function viewDraft() {
   for (let s = 1; s <= perRound; s++) {
     const rid = d.slot_to_roster_id ? d.slot_to_roster_id[s] : null;
     const t = rid ? S.teamById[rid] : null;
-    board.appendChild(h('div.tiny.muted', { style: { textAlign: 'center', fontWeight: 660, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: t ? t.name : '' }, t ? t.short : s));
+    board.appendChild(h('div.bd-h', { title: t ? t.name : '' }, t ? mark(t) : null, h('span', t ? t.short : s)));
   }
   for (let r = 1; r <= rounds; r++) {
     board.appendChild(h('div.tiny.muted', { style: { alignSelf: 'center', textAlign: 'center', fontWeight: 660 } }, r));
@@ -85,18 +85,18 @@ function viewDraft() {
     'shaded by value today against what that slot normally returns',
     h('div', scrollBox(board),
       h('div.legend', { style: { marginTop: '11px' } },
-        h('span', h('i', { style: { background: 'var(--s8)' } }), 'Below par for the slot'),
+        h('span', h('i', { style: { background: 'var(--critical)' } }), 'Below par for the slot'),
         h('span', h('i', { style: { background: 'var(--div-neutral)' } }), 'Par'),
-        h('span', h('i', { style: { background: 'var(--s1)' } }), 'Above par'),
+        h('span', h('i', { style: { background: 'var(--good)' } }), 'Above par'),
         h('span.tiny.muted', 'Hover any pick for the numbers.')))));
 
   if (room) return wrap;   // grading picks against par waits until the draft is over
   const best = enriched.slice().sort((a, b) => b.surplus - a.surplus);
   const cols = [
-    { k: 'pick', h: 'Pick', num: true, sort: r => r.p.pick_no, f: r => h('span.mono', r.p.round + '.' + String(r.p.draft_slot).padStart(2, '0')) },
-    { k: 'player', h: 'Player', sort: r => r.pl.name, f: r => h('div.row', { style: { gap: '6px' } }, posPill(r.pl.pos), pname(r.pl)) },
+    { k: 'pick', h: 'Pick', num: true, rank: true, sort: r => r.p.pick_no, f: r => h('span', r.p.round + '.' + String(r.p.draft_slot).padStart(2, '0')) },
+    { k: 'player', h: 'Player', sort: r => r.pl.name, f: r => h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, isNarrow() ? null : posPill(r.pl.pos), pname(r.pl)) },
     { k: 'team', prio: 2, h: 'Drafted by', sort: r => r.team ? r.team.name : '', f: r => r.team ? r.team.name : '—' },
-    { k: 'dv', h: 'Value now', num: true, sort: r => r.pl.dv || 0, f: r => kfmt(Math.round(r.pl.dv || 0)) },
+    { k: 'dv', h: isNarrow() ? 'Now' : 'Value now', num: true, sort: r => r.pl.dv || 0, bar: r => (r.pl.dv || 0) / Math.max(...enriched.map(e => e.pl.dv || 0), 1), f: r => kfmt(Math.round(r.pl.dv || 0)) },
     { k: 'exp', prio: 2, h: 'Par', num: true, sort: r => r.expected, f: r => kfmt(Math.round(r.expected)) },
     { k: 'surplus', h: 'Surplus', num: true, sort: r => r.surplus, f: r => deltaTag(r.surplus, 0) }
   ];
@@ -110,7 +110,7 @@ function viewDraft() {
     barList(Object.keys(byTeam).map(k => {
       const list = byTeam[k], t = S.teamById[k];
       return {
-        label: t.name, v: sum(list.map(e => e.pl.dv || 0)), vl: kfmt(Math.round(sum(list.map(e => e.pl.dv || 0)))),
+        t, label: t.name, v: sum(list.map(e => e.pl.dv || 0)), vl: kfmt(Math.round(sum(list.map(e => e.pl.dv || 0)))),
         tip: `<div class="k">${esc(t.name)} · ${list.length} picks</div>` + list.slice(0, 10).map(e => `${e.p.round}.${String(e.p.draft_slot).padStart(2, '0')} ${esc(e.pl.name)}: <b>${kfmt(Math.round(e.pl.dv || 0))}</b>`).join('<br>')
       };
     }).sort((a, b) => b.v - a.v), { labelW: '160px', dec: 0 })));
@@ -171,7 +171,7 @@ function stockTeamLines(t) {
   const tbl = table([
     { k: 'name', h: 'Player', sort: r => r.p.name, f: r => h('div.row', { style: { gap: '6px' } }, posPill(r.p.pos), pname(r.p, { style: { fontWeight: 540 } })) },
     { k: 'first', prio: 2, h: 'Start', num: true, f: r => kfmt(r.first) },
-    { k: 'last', h: 'Now', num: true, f: r => h('b.mono', kfmt(r.last)) },
+    { k: 'last', h: 'Now', num: true, bar: r => r.last / Math.max(...rows.map(x => x.last), 1), f: r => kfmt(r.last) },
     { k: 'chg', h: 'Change', num: true, f: r => deltaTag(r.chg, 0) },
     { k: 'pctc', h: '%', num: true, f: r => h('span', { class: r.pctc > 0 ? 'up mono' : r.pctc < 0 ? 'down mono' : 'mono' }, sgn(r.pctc * 100, 1) + '%') },
     { k: 'share', prio: 2, h: 'Share', num: true, sort: r => r.last, f: r => pct(r.last / Math.max(1, sum(rows.map(x => x.last))), 1) }

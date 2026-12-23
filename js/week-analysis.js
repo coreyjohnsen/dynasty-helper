@@ -22,10 +22,10 @@ function levGameCard(g, i, res, embedded) {
   const cell = (po, ti, win) => !ok(po) ? h('div.lev-c.na', '—')
     : h('div.lev-c' + (win ? '.win' : ''),
       h('div.lev-top', h('b.mono', pct(po, 0)), h('span.tiny.muted', ' playoffs')),
-      h('div.bar-track', h('div.bar-fill', { style: { width: (clamp(po, 0, 1) * 100) + '%', background: win ? 'var(--s1)' : 'var(--text-muted)' } })),
+      h('div.bar-track', h('div.bar-fill', { style: { width: (clamp(po, 0, 1) * 100) + '%', background: 'var(--tr)', opacity: win ? 1 : .45 } })),
       h('div.tiny.muted', pct(ti, 1) + ' title'));
   const head = (T) => h('div.lev-h', h('span.tiny.muted', 'If'), teamFace(T, 20), h('b.tiny', T.short), h('span.tiny.muted', 'wins'));
-  const row = (T, w0, w1) => [h('div.lev-t', teamFace(T, 30), h('b.tiny', T.short)), w0, w1];
+  const row = (T, w0, w1) => [w0, w1].reduce((a, n) => { n.style.setProperty('--tr', onPage(teamKit(T)[0])); return a.concat(n); }, [h('div.lev-t', teamFace(T, 30), h('b.tiny', T.short))]);
   const gridEl = h('div.levgrid', h('span'), head(A), head(B),
     row(A, cell(g.a.poWin, g.a.tiWin, true), cell(g.a.poLose, g.a.tiLose, false)),
     row(B, cell(g.b.poLose, g.b.tiLose, false), cell(g.b.poWin, g.b.tiWin, true)));
@@ -57,7 +57,7 @@ function levRow(g, i, res) {
   const tag = g.thin ? ['unweighable', 'var(--text-muted)']
     : g.swing > 0.22 ? ['season-defining', 'var(--critical)'] : g.swing > 0.12 ? ['big one', 'var(--s4)'] : g.swing < 0.04 ? ['low stakes', 'var(--text-muted)'] : null;
   const meter = g.thin ? h('span.muted.tiny', 'not weighable')
-    : h('div.levmeter', h('div.bar-track', h('div.bar-fill', { style: { width: (clamp(g.swing / 0.35, 0, 1) * 100) + '%', background: g.swing > 0.22 ? 'var(--critical)' : g.swing > 0.12 ? 'var(--s4)' : 'var(--s1)' } })),
+    : h('div.levmeter', h('div.bar-track', h('div.bar-fill', { style: { width: (clamp(g.swing / 0.35, 0, 1) * 100) + '%', background: 'var(--ink)' } })),
       h('b.mono', pct(g.swing, 0)));
   const head = h('button.levrow' + (open ? '.open' : ''), {
     'aria-expanded': open ? 'true' : 'false', title: open ? 'Hide the detail' : 'Show where both teams stand if it goes either way',
@@ -94,15 +94,12 @@ function simLeverageCard(res) {
 
   // the whole remaining season at a glance, so nothing is hidden behind the top six
   const allTbl = table([
-    { k: 'week', h: 'Week', num: true, sort: g => g.week, f: g => h('b.mono', g.week) },
-    { k: 'game', h: 'Matchup', sortable: false, f: g => h('div.row', { style: { gap: '5px', minWidth: 0 } }, h('span.tiny', g.a.team.short), h('span.tiny.muted', 'v'), h('span.tiny', g.b.team.short)) },
-    { k: 'swing', h: 'Playoff swing', num: true, sort: g => g.swing, f: g => g.thin
-      ? h('span.muted.tiny', { title: 'one outcome barely happens in the simulation, so the two cannot be compared' }, 'not weighable')
-      : h('div.meter', { style: { justifyContent: 'flex-end' } },
-        isNarrow() ? null : h('div.bar-track', { style: { width: '64px' } }, h('div.bar-fill', { style: { width: (clamp(g.swing / 0.35, 0, 1) * 100) + '%', background: g.swing > 0.22 ? 'var(--critical)' : g.swing > 0.12 ? 'var(--s4)' : 'var(--seq-300)' } })),
-        h('b.mono', pct(g.swing, 0))) },
+    { k: 'week', h: 'Week', num: true, rank: true, sort: g => g.week, f: g => g.week },
+    { k: 'game', h: 'Matchup', sortable: false, f: g => h('div.row', { style: { gap: '5px', minWidth: 0 } }, mark(g.a.team), h('span', g.a.team.short), h('span.muted', 'v'), mark(g.b.team), h('span', g.b.team.short)) },
+    { k: 'swing', h: 'Playoff swing', num: true, sort: g => g.swing, bar: g => g.thin ? null : g.swing / Math.max(.35, ...picked.map(x => x.swing)), barColor: () => 'var(--ink)', f: g => g.thin
+      ? h('span.muted', { title: 'one outcome barely happens in the simulation, so the two cannot be compared' }, 'not weighable') : pct(g.swing, 0) },
     { k: 'title', prio: 2, h: 'Title swing', num: true, sort: g => Math.max(Math.abs(g.a.titleSwing), Math.abs(g.b.titleSwing)), f: g => g.thin ? h('span.muted', '—') : pct(Math.max(Math.abs(g.a.titleSwing), Math.abs(g.b.titleSwing)), 1) },
-    { k: 'fav', prio: 2, h: 'Most at stake', sortable: false, f: g => h('span.tiny', (Math.abs(g.a.swing) >= Math.abs(g.b.swing) ? g.a : g.b).team.name) }
+    { k: 'fav', prio: 2, h: 'Most at stake', sortable: false, f: g => h('span', (Math.abs(g.a.swing) >= Math.abs(g.b.swing) ? g.a : g.b).team.name) }
   ], picked, { sortKey: 'swing', sortDir: -1 });
   const wt = withTable(h('div', controls, body, more), allTbl);
 
@@ -116,8 +113,7 @@ function simTrajectoryCard(res) {
   const start = res.fromWeek, end = S.regEnd;
   if (end - start < 1) return null;
   const teams = S.teams.slice().sort((a, b) => res.by[b.rosterId].playoff - res.by[a.rosterId].playoff);
-  const colors = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s7)'];
-  const featured = teams.slice(0, 5).concat(teams.slice(-1));
+  const me = S.teamById[S.myRosterId], featured = (me ? [me] : []).concat(teams.filter(t => t !== me)).slice(0, 6), colors = lineColors(featured);
   const colorOf = {}; featured.forEach((t, i) => colorOf[t.rosterId] = colors[i % colors.length]);
   // anchor the line on where the table actually stands right now, so the chart
   // reads as a race in progress rather than starting from nowhere
@@ -132,15 +128,13 @@ function simTrajectoryCard(res) {
     return a;
   };
   const bg = teams.filter(t => !colorOf[t.rosterId]).map(t => ({ name: t.name, color: 'var(--text-muted)', width: 1, opacity: .28, points: pts(t) }));
-  const fg = featured.map(t => ({ name: t.name, color: colorOf[t.rosterId], width: 2, points: pts(t) }));
+  const fg = featured.map(t => ({ name: t.name, color: colorOf[t.rosterId], width: t === me ? 3.4 : 2, points: pts(t) }));
   const chart = lineChart(bg.concat(fg), {
     h: 250, dots: false, maxTip: 12, y0: 0, y1: 100, floorAtZero: true,
     yFmt: v => Math.round(v) + '%', xFmt: v => 'Wk ' + Math.round(v), xTicks: Math.min(6, end - start + (anchor ? 1 : 0)),
     aria: 'odds of sitting in the playoff field after each week'
   });
-  const legend = h('div.legend', { style: { marginTop: '8px' } },
-    featured.map(t => h('span', h('i', { style: { background: colorOf[t.rosterId] } }), t.name))
-      .concat(bg.length ? [h('span', h('i', { style: { background: 'var(--text-muted)', opacity: .3 } }), bg.length + ' more')] : []));
+  const legend = teamLegend(featured, colors, bg.length);
   const tbl = table([
     { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) }
   ].concat(Array.from({ length: end - start + 1 }, (_, i) => ({
@@ -178,15 +172,15 @@ function simLuckCard(res) {
   const sos = rows.map(r => r.s.sos).filter(v => v !== null);
   const sosMean = sos.length ? mean(sos) : 0;
   const bars = rows.slice().sort((a, b) => b.s.luck - a.s.luck).map(r => ({
-    label: r.t.name, v: r.s.luck,
+    t: r.t, label: r.t.name, v: r.s.luck,
     tip: `<div class="k">${esc(r.t.name)}</div>Projected to win <b>${fmt(r.s.simWins, 1)}</b> of the remaining ${res.simWeeks}<br>`
       + `Beats <b>${pct(r.s.allPlayPct, 0)}</b> of the league in a typical week, which is worth ${fmt(r.s.allPlayPct * res.simWeeks, 1)} wins<br>`
       + `Schedule is worth <b>${sgn(r.s.luck, 2)}</b> wins`
   }));
   return card('What the schedule is worth',
-    'simulated wins minus the wins that scoring alone earns: blue means the remaining fixtures are doing a team a favour',
+    'simulated wins minus the wins that scoring alone earns: green means the remaining fixtures are doing a team a favour',
     h('div',
-      divBar(bars, { labelW: isNarrow() ? '110px' : '170px', dec: 2 }),
+      divBar(bars, { dec: 2 }),
       h('div.tiny.muted', { style: { marginTop: '10px' } },
         'A team that beats 60% of the league each week "deserves" 0.6 wins a week. The gap between that and the games it is projected to win is the schedule.'),
       table([
@@ -216,7 +210,7 @@ function simAliveCard(res) {
     table([
       { k: 'name', h: 'Team', sort: r => r.t.name, f: r => teamCell(r.t) },
       { k: 'out', h: 'Out of it by', sort: r => r.outWeek === null ? 99 : r.outWeek, f: r => r.outWeek === null ? h('span.tag', { style: { borderColor: 'var(--good)', color: 'var(--good-text)' } }, 'alive all season') : h('b', 'week ' + r.outWeek) },
-      { k: 'playoff', h: 'Playoffs', num: true, sort: r => r.s.playoff, f: r => pct(r.s.playoff, 0) },
+      { k: 'playoff', h: 'Playoffs', num: true, sort: r => r.s.playoff, bar: r => r.s.playoff, f: r => pct(r.s.playoff, 0) },
       { k: 'alive', prio: 2, h: 'Alive at the end', num: true, sort: r => r.s.aliveAt[S.regEnd], f: r => pct(r.s.aliveAt[S.regEnd], 0) }
     ], rows, { sortKey: 'out', sortDir: -1 }));
 }
@@ -251,9 +245,9 @@ function simWeekRankCard(res) {
     `closest game: ${tightest.A.short} v ${tightest.B.short} · biggest mismatch: ${widest.fav.short} over ${widest.dog.short}`,
     table([
       { k: 'game', h: 'Matchup', sortable: false, f: r => h('div.row', { style: { gap: '5px', minWidth: 0 } },
-        h('b.tiny', r.fav.short), h('span.tiny.muted', 'v'), h('span.tiny', r.dog.short)) },
+        mark(r.fav), h('b', r.fav.short), h('span.muted', 'v'), mark(r.dog), h('span', r.dog.short)) },
       { k: 'fav', h: 'Favourite', sortable: false, prio: 2, f: r => teamCell(r.fav, { sub: false }) },
-      { k: 'p', h: 'Win prob', num: true, sort: r => r.favP, f: r => h('b.mono', pct(r.favP, 0)) },
+      { k: 'p', h: 'Favourite wins', num: true, sort: r => r.favP, bar: r => r.favP, barColor: r => onPage(teamKit(r.fav)[0]), f: r => pct(r.favP, 0) },
       { k: 'margin', h: 'Median margin', num: true, sort: r => r.margin, f: r => h('span.mono', fmt(r.margin, 1)) },
       { k: 'close', h: 'One-score', num: true, tip: 'Chance the game finishes within ten points', sort: r => r.close, f: r => pct(r.close, 0) },
       { k: 'upset', h: 'Upset', num: true, sort: r => 1 - r.favP, f: r => {

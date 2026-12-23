@@ -20,7 +20,7 @@ function valueRange(r) { const ks = valueRanges().map(o => o.k); return ks.inclu
 /** Known points drawn solid; the step from the 30-day trend price (always the first point when present) dashed, since only its two ends are known. */
 function valueChart(series, name, o) {
   o = o || {};
-  const last = series[series.length - 1].v, color = last >= series[0].v ? 'var(--s1)' : 'var(--s8)';
+  const last = series[series.length - 1].v, color = last >= series[0].v ? 'var(--good)' : 'var(--critical)';
   const pt = (s) => ({ x: dayNum(s.d), y: s.v, label: new Date(s.d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + VALUE_SRC[s.kind] });
   const ti = series.findIndex(s => s.kind === 'trend');
   const lines = [];
@@ -116,20 +116,20 @@ function viewStock() {
   const moverCols = [
     { k: 'name', h: 'Player', sort: r => r.name, f: r => h('div.row', { style: { gap: '7px' } }, isSimple() ? playerFace(r) : posPill(r.pos), pname(r, { face: false, style: { fontWeight: 540 } })) },
     { k: 'owner', prio: 2, h: 'Roster', sort: r => (ownerOf[r.id] || {}).name || 'zz', f: r => ownerOf[r.id] ? h('span.tiny', ownerOf[r.id].short) : h('span.tiny.muted', 'FA') },
-    { k: 'dv', h: 'Value', num: true, f: r => kfmt(Math.round(r.dv)) },
+    { k: 'dv', h: 'Value', num: true, bar: r => r.dv / Math.max(...risers.concat(fallers).map(x => x.dv), 1), f: r => kfmt(Math.round(r.dv)) },
     { k: 'trend30', h: '30 days', num: true, f: r => deltaTag(r.trend30, 0) },
     { k: 'pctc', prio: 2, h: '%', num: true, sort: r => r.trend30 / Math.max(1, r.dv - r.trend30), f: r => h('span', { class: r.trend30 > 0 ? 'up mono' : 'down mono' }, sgn(r.trend30 / Math.max(1, r.dv - r.trend30) * 100, 1) + '%') },
     { k: 'spark', prio: 2, h: '', sortable: false, f: r => sparkline(playerSeries(r.id, 30), { w: 66, h: 20 }) }
   ];
   wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(340px,100%),1fr))' } },
-    card('Rising', 'biggest 30-day value gains league-wide', table(moverCols, risers, { sortKey: 'trend30', sortDir: -1 })),
-    card('Falling', 'biggest 30-day value losses', table(moverCols, fallers, { sortKey: 'trend30', sortDir: 1 }))));
+    toned('up', 'Rising', 'biggest 30-day value gains league-wide', table(moverCols, risers, { sortKey: 'trend30', sortDir: -1 })),
+    toned('down', 'Falling', 'biggest 30-day value losses', table(moverCols, fallers, { sortKey: 'trend30', sortDir: 1 }))));
 
   const tv = S.teams.slice().sort((a, b) => b.totalValue - a.totalValue);
   wrap.appendChild(card('Franchise values', 'every team as a ticker: click a row to chart it',
     table([
-      { k: 'name', h: 'Team', sort: r => r.name, f: r => teamCell(r) },
-      { k: 'totalValue', h: 'Value', num: true, f: r => h('b.mono', kfmt(Math.round(r.totalValue))) },
+      { k: 'name', h: 'Team', sort: r => r.name, f: r => teamCell(r, { link: false }) },
+      { k: 'totalValue', h: 'Value', num: true, bar: r => r.totalValue / Math.max(...tv.map(t => t.totalValue), 1), f: r => kfmt(Math.round(r.totalValue)) },
       isDynasty() ? { k: 'rosterValue', prio: 2, h: 'Players', num: true, f: r => kfmt(Math.round(r.rosterValue)) } : null,
       isDynasty() ? { k: 'pickCapital', prio: 2, h: 'Picks', num: true, f: r => kfmt(Math.round(r.pickCapital)) } : null,
       { k: 'trend', h: '30 days', num: true, sort: r => sum(r.players.map(p => p.trend30 || 0)), f: r => deltaTag(sum(r.players.map(p => p.trend30 || 0)), 0) },
