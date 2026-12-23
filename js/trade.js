@@ -136,7 +136,9 @@ function fairness(aVal, bVal) {
    rather than noise, and it runs in about a second — so there is nothing left
    for the user to choose, only a button to press. */
 const TRADE_SIMS = 5000;
-const TradeUI = { a: null, b: null, aOut: [], bOut: [], result: null, sig: null, running: false, tab: 'a', st: { q: '', pos: 'all', limit: 30 }, st2: { q: '', pos: 'all', limit: 30 } };
+/** How many of a roster to list before asking for more: enough to pick from without burying what the deal does. */
+function LIST_N() { return isNarrow() ? 8 : 12; }
+const TradeUI = { a: null, b: null, aOut: [], bOut: [], result: null, sig: null, running: false, tab: 'a', st: { q: '', pos: 'all', limit: 0 }, st2: { q: '', pos: 'all', limit: 0 } };
 /** What the current proposal is, so a repeat render does not re-run the sim. */
 function tradeSig() {
   return [TradeUI.a, TradeUI.b, TradeUI.aOut.map(a => a.id).join(','), TradeUI.bOut.map(a => a.id).join(',')].join('|');
@@ -187,15 +189,16 @@ function teamCard(which, T, o) {
 
 /** The same shape the app uses for tradeable things, for a bare player. */
 function assetOfPlayer(p) { return { id: p.id, name: p.name, pos: p.pos, dv: p.dv || 0, ref: p, kind: 'player' }; }
-function assetMeta(a) {
+/** One line under its name: position and rank, club, age and points for a player; where it should land for a pick. */
+function assetMeta(a, short) {
   if (a.kind === 'faab') return 'Waiver budget';
-  const sl = a.ref ? a.ref.slotLabel : a.slotLabel, tier = a.ref ? a.ref.tier : null;
-  return a.kind === 'pick'
-    ? (sl ? `Draft pick · projects ${sl}` + (tier ? ' (' + tier + ')' : '') : 'Draft pick')
-    : [a.ref.team || 'FA', a.ref.age ? fmt(a.ref.age, 0) + ' yrs' : null, a.ref.ppg ? fmt(a.ref.ppg, 1) + ' pts/wk' : null].filter(Boolean).join(' · ');
+  const sl = a.ref ? a.ref.slotLabel : a.slotLabel, p = a.ref;
+  return a.kind === 'pick' ? (sl ? (short ? 'Projects ' : 'Draft pick, projects ') + sl : 'Draft pick')
+    : [a.pos + (p.posRank || ''), p.team || 'no team', p.age ? String(Math.floor(p.age)) : null, p.ppg && !short ? fmt(p.ppg, 1) + ' a week' : null].filter(Boolean).join(', ');
 }
 function assetFace(a) {
-  return a.kind === 'pick' || a.kind === 'faab' ? h('div.pickface', ico('draft')) : (isSimple() && a.ref ? playerFace(a.ref, { lg: true }) : null);
+  if (a.kind === 'faab') return el('span.p-face.p-pf', { 'aria-hidden': 'true' }, el('i', '$'));
+  return a.kind === 'pick' ? face({ pos: 'PICK', round: a.ref ? a.ref.round : a.round }) : a.ref ? face(a.ref) : null;
 }
 /** A chosen asset, large enough to read: face, name, position, where he plays, value. */
 function assetCard(a, o) {
@@ -203,10 +206,28 @@ function assetCard(a, o) {
   return h('div.dealitem' + (o.compact ? '.compact' : ''),
     assetFace(a),
     h('div.dealmain',
-      h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, a.kind === 'faab' ? h('span.pill.pos-NA', 'FAAB') : posPill(a.pos), h('span.dealnm', a.name), a.kind === 'player' && a.ref ? injuryTag(a.ref.injury, a.ref) : null, o.extra || null),
+      h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, h('span.dealnm', a.name), a.kind === 'player' && a.ref ? injuryTag(a.ref.injury, a.ref) : null, o.extra || null),
       h('div.tiny.muted.dealmeta', o.meta || assetMeta(a))),
     h('span.dealval.mono', o.value !== undefined ? o.value : kfmt(Math.round(a.dv))),
     o.action ? o.action : (o.onRemove ? h('button.dealx', { title: 'Remove', 'aria-label': 'Remove ' + a.name, onclick: o.onRemove }, ico('close')) : null));
+}
+/** One thing in a deal, on one line. A player opens his page. */
+function dealLine(a, extra) {
+  const p = a.kind === 'player' ? a.ref : null, v = a.value !== undefined ? a.value : a.dv, kids = [assetFace(a), el('span.p-who', el('b', a.name), el('small', p && p.injury ? el('em.p-inj', { title: injuryTitle(p) || p.injury }, INJ_SHORT[p.injury] || p.injury) : null, assetMeta(a, isNarrow())))];
+  return el('li', p ? plink(p, kids) : el('span.p-pl', kids), extra || null, el('b.p-dl-v', v ? kfmt(Math.round(v)) : '–'));
+}
+/** A whole deal as one card, wherever one is shown: a panel in each team's colour with its best piece, and what is in it underneath.
+ *  `sides` are { team, name, label, items, total, corner, extra(item), foot }. */
+function dealCard(o) {
+  const two = o.sides.length === 2 && o.sides.every(s => s.team), card = el('article.p-dl.p-inline' + (o.sides.length > 2 ? '.p-many' : '') + (o.cls || ''), { style: { '--n': o.sides.length } },
+    el('div.p-dl-h', o.head),
+    el('div.p-dl-b', o.sides.map((s, i) => {
+      const best = s.items.filter(a => a.kind === 'player' && a.ref).sort((x, y) => (y.dv || y.value || 0) - (x.dv || x.value || 0))[0];
+      return el('section' + (two && i ? '.p-r' : ''), el('div.p-dl-t', { style: s.team ? teamVars(s.team) : { '--t': '#5b6775', '--ti': '#fff' } }, best ? cutout(best.ref) : null,
+        el('div.p-dl-n', s.team ? mark(s.team) : null, el('span', el('small', s.label), el('b', s.name || (s.team ? s.team.name : 'A former team')))), el('div.p-dl-s', el('b', kfmt(Math.round(s.total))), s.corner || null)),
+        el('ul', s.items.length ? s.items.map(a => dealLine(a, s.extra ? s.extra(a) : null)) : el('li.p-mut', 'Nothing')), s.foot ? el('div.p-dl-f', s.foot) : null);
+    })), o.foot || null);
+  return two ? setPair(card, o.sides[0].team, o.sides[1].team) : card;
 }
 /**
  * A roster to choose from: tabs, search, position filters, and a grid of cards that
@@ -225,17 +246,17 @@ function assetBrowser(o) {
     return h('button.bitem' + (inDeal ? '.in' : ''), { 'aria-pressed': inDeal ? 'true' : 'false', onclick: () => o.onToggle(a, inDeal) },
       face ? h('span.bface', face) : null,
       h('span.bmain',
-        h('span.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, posPill(a.pos), h('span.bnm', a.name), a.kind === 'player' ? injuryTag(a.ref.injury, a.ref) : null),
+        h('span.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, h('span.bnm', a.name), a.kind === 'player' ? injuryTag(a.ref.injury, a.ref) : null),
         h('span.tiny.muted.bmeta', o.meta ? o.meta(a) : assetMeta(a))),
       h('span.bval.mono', o.val ? o.val(a) : kfmt(Math.round(a.dv))),
       h('span.badd', ico(inDeal ? 'check' : 'plus')));
   };
   const fill = (q) => {
-    const ms = matches(q), shown = ms.slice(0, st.limit);
+    const ms = matches(q), shown = ms.slice(0, st.limit || step);
     clear(list); clear(more);
     if (!ms.length) list.appendChild(h('div.empty', { style: { gridColumn: '1/-1', padding: '28px' } }, 'Nothing matches.'));
     shown.forEach(a => list.appendChild(item(a)));
-    if (ms.length > shown.length) more.appendChild(h('button.btn', { onclick: () => { st.limit += step; fill(st.q); } },
+    if (ms.length > shown.length) more.appendChild(h('button.btn', { onclick: () => { st.limit = (st.limit || step) + step; fill(st.q); } },
       'Show ' + Math.min(step, ms.length - shown.length) + ' more · ' + (ms.length - shown.length) + ' left'));
   };
   fill(st.q);
@@ -257,51 +278,6 @@ function assetBrowser(o) {
       list, more));
   if (o.cols) shell.style.setProperty('--bcols', String(o.cols));
   return shell;
-}
-
-/** One team's starting lineup after a deal, slot by slot: who starts, who is new, and who they replace. */
-function lineupAfter(T, which, before, after, incoming, outgoing) {
-  const outIds = new Set(outgoing.filter(a => a.kind === 'player').map(a => a.id));
-  const inIds = new Set(incoming.filter(a => a.kind === 'player').map(a => a.id));
-  const startedAfter = new Set(after.filter(s => s.player).map(s => s.player.id));
-  const startedBefore = new Set(before.filter(s => s.player).map(s => s.player.id));
-  const tot = (lu) => sum(lu.map(s => s.player ? s.player.ppg || 0 : 0));
-  const tb = tot(before), ta = tot(after);
-  // a starter sliding from RB1 to RB2 has not changed anything; only a new face in the lineup has
-  const rows = after.map(s => {
-    const p = s.player, fresh = p && !startedBefore.has(p.id), arrived = fresh && inIds.has(p.id);
-    // the same row the roster page draws its lineup with: tier tint, headshot, injury, NFL team
-    return h('div.lnrow.lurow' + (fresh ? '.chg' : ''),
-      h('span.tag', { style: { textAlign: 'center' } }, SLOT_LABEL[s.slot] || s.slot),
-      p ? h('div.row', { style: { gap: '7px', minWidth: 0, flexWrap: 'nowrap' } },
-        isSimple() ? playerFace(p) : posPill(p.pos),
-        h('div.lumain',
-          h('div.row', { style: { gap: '6px', flexWrap: 'nowrap', minWidth: 0 } },
-            pname(p, { face: false, style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: '540' } }),
-            injuryTag(p.injury, p),
-            p.team ? (isSimple() ? teamLogo(p.team) : h('span.tiny.muted', p.team)) : null),
-          isSimple() && (SLOT_ELIG[s.slot] || [s.slot]).length > 1 ? h('div.tiny.muted', p.pos + (p.age ? ' · ' + fmt(p.age, 0) + ' yrs' : '')) : null),
-        fresh ? h('span.tag.lunew' + (arrived ? '' : '.bench'), arrived ? 'NEW' : isNarrow() ? 'from BN' : 'from bench') : null)
-        : h('span.muted.tiny', 'empty'),
-      h('span.mono.tiny.sec', p ? fmt(p.ppg || 0, 1) : '—'));
-  });
-  // starters who lose their place: traded away, or pushed to the bench by someone new
-  const benched = before.filter(s => s.player && !startedAfter.has(s.player.id)).map(s => s.player);
-  return h('div.lucmp.' + which,
-    h('div.lucmp-hd', teamCell(T), h('span', { style: { flex: 1 } }),
-      h('span.tiny.muted.mono', fmt(tb, 1) + ' → '), h('b.mono', fmt(ta, 1)), deltaTag(ta - tb, 1)),
-    h('div.lurows', rows),
-    benched.length ? h('div.luout',
-      h('span.tiny.muted', 'Out of the lineup'),
-      benched.map(p => h('span.luoutp',
-        isSimple() ? playerFace(p, { xs: true }) : posPill(p.pos),
-        pname(p, { face: false }),
-        h('span.tiny.muted', outIds.has(p.id) ? 'traded' : 'to the bench')))) : null);
-}
-/** The two lineups side by side. */
-function lineupsCard(A, B, lu, aOut, bOut) {
-  return card('Projected starting lineups after the trade', 'best lineup from each roster, by projected points a week · highlighted: starters who were not starting before',
-    h('div.lucmps', lineupAfter(A, 'a', lu.a.before, lu.a.after, bOut, aOut), lineupAfter(B, 'b', lu.b.before, lu.b.after, aOut, bOut)));
 }
 
 /** The words and colour for a value balance. */
@@ -342,7 +318,7 @@ function viewTrade() {
   const half = (w) => {
     const T = T_OF[w], out = outOf(w), send = x => x.rosterId === S.myRosterId ? 'You send' : x.name + ' sends';
     return el('div.p-t-side' + (w === 'b' ? '.p-r' : ''), { style: teamVars(T) },
-      el('label.p-t-who', el('span.sr', 'Team ' + w.toUpperCase()), el('select', { onchange: e => setTeam(w, +e.target.value) }, teams.map(x => el('option', { value: x.rosterId, selected: x === T }, send(x))))),
+      el('label.p-t-who', mark(T), el('span.sr', 'Team ' + w.toUpperCase()), el('select', { onchange: e => setTeam(w, +e.target.value) }, teams.map(x => el('option', { value: x.rosterId, selected: x === T }, send(x))))),
       el('div.p-t-v', kfmt(Math.round(w === 'a' ? sumA : sumB))),
       el('div.p-t-as' + (out.length > 3 ? '.p-many' : ''), out.length ? out.map(a => el('button', { type: 'button', title: 'Take ' + a.name + ' out', onclick: () => setOut(w, outOf(w).filter(x => x.id !== a.id)) },
         a.kind === 'player' ? cutout(a.ref, '', true) || face(a.ref) : el('span.p-pick', el('b', String(a.ref.season)), ord(a.ref.round)), el('span', el('b', a.kind === 'player' ? lastName(a.name) : a.ref.slotLabel || ord(a.ref.round)), kfmt(Math.round(a.dv)), el('i', { 'aria-hidden': 'true' }, '×')))) : el('span.p-none', 'Add someone from the list below')));
@@ -385,7 +361,7 @@ function viewTrade() {
       .sort((x, y) => Math.abs(x.dv - gap) - Math.abs(y.dv - gap)).slice(0, 3);
     if (picks.length) acts.append(h('div.balhelp',
       h('span.tiny.sec', `To even it out, ${who(short) === 'You' ? 'you' : short.name} could add:`),
-      picks.map(a => h('button.chip', { onclick: () => setOut(sw, outOf(sw).concat([a])) }, posPill(a.pos), a.name, h('span.tiny.muted', kfmt(Math.round(a.dv)))))));
+      picks.map(a => h('button.chip', { onclick: () => setOut(sw, outOf(sw).concat([a])) }, assetFace(a), a.name, h('span.tiny.muted', kfmt(Math.round(a.dv)))))));
   }
 
   // roster spots: informational, since a real league would make someone cut down
@@ -398,66 +374,97 @@ function viewTrade() {
   }
   let R = fresh ? TradeUI.result : null;
   if (canRun && !R) try { R = tradeEval(A, B, TradeUI.aOut, TradeUI.bOut, 0); } catch (e) { console.error(e); }
-  if (R) body.append(tradeChanges(R));
-  if (fresh) body.append(tradeResult(R));
 
   /* ---- the rosters to choose from: side by side, one at a time on a phone ---- */
   const list = (w) => {
     const T = T_OF[w], st = w === 'a' ? TradeUI.st : TradeUI.st2;
     return assetBrowser({
       id: w === 'a' || isNarrow() ? 'tbrowse' : 'tbrowse2', color: w, st, cols: 2,
-      meta: a => a.kind === 'player' && a.ref ? [a.pos, a.ref.ppg ? fmt(a.ref.ppg, 1) + ' a week' : null, a.ref.age ? Math.floor(a.ref.age) : null].filter(Boolean).join(', ') : assetMeta(a),
+      step: LIST_N(),
       title: isNarrow() ? 'Add to the deal' : T.name, tabs: isNarrow() ? ['a', 'b'].map(x => ({ k: x, color: x, label: who(T_OF[x]) === 'You' ? 'Your roster' : T_OF[x].name, n: outOf(x).length })) : null, tab: w,
       onTab: k => { TradeUI.tab = k; render(); }, assets: assetsOf(T).sort((x, y) => y.dv - x.dv), chosen: new Set(outOf(w).map(a => a.id)), placeholder: 'Search ' + (who(T) === 'You' ? 'your roster' : T.name),
       onToggle: (a, inDeal) => setOut(w, inDeal ? outOf(w).filter(x => x.id !== a.id) : outOf(w).concat([a])), onChange: () => render()
     });
   };
   wrap.append(setPair(el('div.p-lists', isNarrow() ? list(TradeUI.tab === 'b' ? 'b' : 'a') : [list('a'), list('b')]), A, B));
+  // the lists stay right under the deal, and what it does comes after them
+  // on a phone the short answer comes before the detail rather than after it
+  if (R) wrap.append(setPair(el('div.p-cols', { id: 'tresult' }, el('div.p-stack', isNarrow() ? tradeShort(R) : null, tradeChanges(R), tradeLineups(R)), el('aside', isNarrow() ? null : tradeShort(R), tradeTitle(R), tradeOuts(R))), A, B));
+  if (fresh) { const more = tradePicks(R); if (more.childNodes.length) wrap.append(el('div.p-pad', more)); }
   return wrap;
 }
-/** What the deal does to both teams at once: now, after, and the change, with odds once the seasons have been played out. */
-function tradeChanges(R) {
-  const { A, B, aAfter, bAfter, aBefore, bBefore } = R, n = isNarrow(), show = (v, d) => d === 'p' ? pct(v, 0) : d ? fmt(v, d) : kfmt(Math.round(v));
-  const cells = (b, a, d, low) => { const x = d === 'p' ? (a - b) * 100 : a - b, k = d === 'p' ? 1 : d; return [el('td.p-was', show(b, d)), el('td', el('b', show(a, d))), el('td', el('b.p-d' + (Math.abs(x) < (k ? .05 : .5) ? '' : (low ? x < 0 : x > 0) ? '.p-up' : '.p-dn'), Math.abs(x) < (k ? .05 : .5) ? '0' : sgn(k ? x : Math.round(x), k)))]; };
-  const row = (label, f, d, low) => el('tr', el('th', { scope: 'row' }, label), cells(f(aBefore), f(aAfter), d, low), cells(f(bBefore), f(bAfter), d, low));
-  const odds = (label, k) => R.simAfter ? el('tr', el('th', { scope: 'row' }, label), cells(R.simBefore.by[A.rosterId][k], R.simAfter.by[A.rosterId][k], 'p'), cells(R.simBefore.by[B.rosterId][k], R.simAfter.by[B.rosterId][k], 'p')) : null;
+/** The heading of a mirrored section: whose side is whose. */
+function duelHead(A, B, title, note) {
   const nm = T => T.rosterId === S.myRosterId ? 'You' : T.name;
-  return setPair(el('section', el('h2', 'What changes'), el('div.p-tw', el('table.p-ch', el('thead', el('tr', el('td'), n ? [el('th', { colspan: 2 }, nm(A)), el('th', { colspan: 2 }, nm(B))] : [el('th', { colspan: 3 }, nm(A)), el('th', { colspan: 3 }, nm(B))]),
-    el('tr.p-s', el('td'), ['now', 'after', 'change', 'now', 'after', 'change'].map(x => el('th' + (x === 'now' ? '.p-was' : ''), { scope: 'col' }, x)))),
-    el('tbody', row('Points a week', x => x.now, 1), odds('Make the playoffs', 'playoff'), odds('Win the title', 'title'), POS4.map(p => row(p + ' starters', x => x.posNow[p], 1)), row('Player value', x => sum(x.players.map(p => p.dv || 0)), 0),
-      isDynasty() ? [row('Draft picks', x => x.pickCapital, 0), row('In 2-3 years', x => x.future, 1), row('Average age', x => x.age || 0, 1, true)] : null))),
-    lineupsCard(A, B, { a: { before: aBefore.starters, after: aAfter.starters }, b: { before: bBefore.starters, after: bAfter.starters } }, R.aOut, R.bOut)), A, B);
+  return [el('h2', title, note ? el('small', note) : null), el('div.p-tc-h', { 'aria-hidden': 'true' }, el('span.p-tb', mark(A), el('span', nm(A))), el('span.p-tb', el('span', nm(B)), mark(B)))];
 }
-function tradeResult(R) {
-  const { A, B, aAfter, bAfter, aBefore, bBefore } = R;
-  const wrap = h('div.grid', { id: 'tresult' });
-
-  // positional impact
-  const posRows = [];
-  POS4.forEach(pos => {
-    posRows.push({ pos, team: A.name, before: aBefore.posNow[pos], after: aAfter.posNow[pos], rank: R.posRankAfter[pos][A.rosterId], was: A.posNow[pos + 'Rank'] });
-    posRows.push({ pos, team: B.name, before: bBefore.posNow[pos], after: bAfter.posNow[pos], rank: R.posRankAfter[pos][B.rosterId], was: B.posNow[pos + 'Rank'] });
-  });
-  const posCard = proOnly(card('Positional rankings after the trade', 'starting-lineup output per position, and where that ranks in the league',
-    table([
-      { k: 'pos', h: 'Pos', f: r => posPill(r.pos) },
-      { k: 'team', h: 'Team' },
-      { k: 'before', h: 'Before', num: true, f: r => fmt(r.before, 1) },
-      { k: 'after', h: 'After', num: true, f: r => h('b.mono', fmt(r.after, 1)) },
-      { k: 'chg', h: 'Change', num: true, sort: r => r.after - r.before, f: r => deltaTag(r.after - r.before, 1) },
-      { k: 'rank', prio: 2, h: 'League rank', num: true, f: r => r.was !== r.rank ? h('span', h('span.muted', ord(r.was) + ' → '), h('b', ord(r.rank))) : ord(r.rank) }
-    ], posRows, { sortKey: 'chg', sortDir: -1 })));
-  if (posCard) wrap.appendChild(posCard);
-
+/** What the deal does to both teams, down the middle of the page: the bar is after it, the line across it is now. */
+function tradeChanges(R) {
+  const { A, B, aAfter, bAfter, aBefore, bBefore } = R, [CA, CB] = pairColors(A, B, 45), show = (v, d) => d === 'p' ? pct(v, 0) : d ? fmt(v, d) : kfmt(Math.round(v));
+  const row = (label, a, b, d, o) => {
+    o = o || {}; const mx = Math.max(...a, ...b, d === 'p' ? .1 : 1) * 1.04;
+    const side = ([was, now], T, rev) => {
+      const x = d === 'p' ? (now - was) * 100 : now - was, k = d === 'p' ? 1 : d, flat = Math.abs(x) < (k ? .05 : .5), r = o.pos ? [T.posNow[o.pos + 'Rank'], R.posRankAfter[o.pos][T.rosterId]] : null;
+      const val = el('span.p-tc-v', el('b.p-pts', show(now, d)), el('small', 'now ' + show(was, d), r && r[0] !== r[1] ? el('span.p-tc-r', ord(r[0]) + ' → ' + ord(r[1])) : null));
+      const ch = el('b.p-d' + (flat ? '' : (o.low ? x < 0 : x > 0) ? '.p-up' : '.p-dn'), flat ? '0' : k ? sgn(x, k) : (x > 0 ? '+' : '−') + kfmt(Math.round(Math.abs(x))));
+      const bar = el('span.p-lb' + (rev ? '.p-rev' : '') + (o.bare ? '.p-none' : ''), { 'aria-hidden': 'true' }, o.bare ? null : [el('i', { style: { width: clamp(now / mx * 100, 0, 100) + '%' } }), el('u', { style: { [rev ? 'right' : 'left']: clamp(was / mx * 100, 0, 100) + '%' } })]);
+      return rev ? [el('div.p-l', { role: 'cell' }, val, ch), bar] : [bar, el('div.p-l.p-r', { role: 'cell' }, ch, val)];
+    };
+    return el('div.p-lu.p-tc', { role: 'row' }, side(a, A, true), el('b.p-tc-n', { role: 'rowheader' }, label), side(b, B));
+  };
+  const both = (label, f, d, o) => row(label, [f(aBefore), f(aAfter)], [f(bBefore), f(bAfter)], d, o), odds = (label, k) => R.simAfter ? row(label, ...[A, B].map(T => [R.simBefore.by[T.rosterId][k], R.simAfter.by[T.rosterId][k]]), 'p') : null;
+  return el('section', duelHead(A, B, 'What changes', 'the line on each bar is now'), el('div.p-lus', { role: 'table', 'aria-label': 'What changes for both teams', style: { '--a': CA, '--b': CB } },
+    both('Points a week', x => x.now, 1), odds('Playoffs', 'playoff'), odds('Title', 'title'), POS4.map(p => both(p + ' starters', x => x.posNow[p], 1, { pos: p })), both('Player value', x => sum(x.players.map(p => p.dv || 0)), 0),
+    isDynasty() ? [both('Draft picks', x => x.pickCapital, 0), both('In 2-3 years', x => x.future, 1), both('Average age', x => x.age || 0, 1, { low: true, bare: true })] : null));
+}
+/** Both best lineups after the deal, spot by spot, with whoever was not starting before marked. */
+function tradeLineups(R) {
+  const { A, B } = R, [CA, CB] = pairColors(A, B, 45), la = R.aAfter.starters, lb = R.bAfter.starters, mx = Math.max(20, ...la.concat(lb).map(s => s.player ? s.player.ppg || 0 : 0)) * 1.04;
+  const side = (before, inc) => { const was = new Set(before.filter(s => s.player).map(s => s.player.id)), got = new Set(inc.map(a => a.id)); return p => !p || was.has(p.id) ? null : got.has(p.id) ? 'New' : 'Off the bench'; };
+  const ta = side(R.aBefore.starters, R.bOut), tb = side(R.bBefore.starters, R.aOut);
+  const man = (p, tag) => p ? [plink(p, face(p), el('span.p-who', el('b', shortName(p.name)), el('small', tag ? el('em.p-new', tag) : [p.pos, p.team || 'no team'].join(', ')))), el('span.p-pts', fmt(p.ppg || 0, 1))] : [el('span.p-mut', 'Empty'), el('span.p-pts', '0.0')];
+  const bar = (p, rev) => el('span.p-lb' + (rev ? '.p-rev' : ''), { 'aria-hidden': 'true' }, el('i', { style: { width: clamp((p ? p.ppg || 0 : 0) / mx * 100, 0, 100) + '%' } }));
+  return el('section', duelHead(A, B, 'Lineups after the trade', 'best lineup, points in a usual week'), el('div.p-lus', { style: { '--a': CA, '--b': CB } }, la.map((s, i) => {
+    const a = s.player, b = lb[i] && lb[i].player, x = ta(a), y = tb(b);
+    return el('div.p-lu' + (x || y ? '.p-chg' : ''), el('div.p-l', man(a, x)), bar(a, true), el('span.p-slot', el('b', SLOT_LABEL[s.slot] || s.slot)), bar(b), el('div.p-l.p-r', man(b, y).reverse()));
+  })));
+}
+/** The deal in a line for each team. */
+function tradeShort(R) {
+  const one = (T, was, now) => {
+    const d = now.now - was.now, f = now.future - was.future, w = (x, big) => x > big ? 'better' : x < -big ? 'worse' : 'same', n = w(d, .5), l = isDynasty() ? w(f, 1) : 'same';
+    const head = n === l ? (n === 'same' ? 'Not much changes' : n === 'better' ? (isDynasty() ? 'Better now and later' : 'Better') : isDynasty() ? 'Worse now and later' : 'Worse') : !isDynasty() ? (n === 'better' ? 'Better' : 'Worse') : n === 'same' ? 'About the same now, ' + l + ' later' : l === 'same' ? cap1(n) + ' now, about the same later' : cap1(n) + ' now, ' + l + ' later';
+    return el('div.p-mv', mark(T), el('span.p-who', el('b', head), el('small', T.rosterId === S.myRosterId ? 'You' : T.name)), el('span.p-gain' + (Math.abs(d) < .05 ? '.p-mut' : d < 0 ? '.p-dn' : ''), { title: 'Points a week' }, Math.abs(d) < .05 ? '0' : sgn(d, 1)));
+  };
+  return el('section', el('h2', 'In short', el('small', 'points a week')), one(R.A, R.aBefore, R.aAfter), one(R.B, R.bBefore, R.bAfter));
+}
+function cap1(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+/** Whose title odds move, the two teams in the deal first. Anyone else who barely moves is only counted. */
+function tradeTitle(R) {
+  if (!R.simAfter) return el('section', el('h2', 'Title odds'), el('p.p-mut', 'Press Evaluate trade to play out ' + TRADE_SIMS.toLocaleString() + ' seasons with and without it.'));
+  const all = S.teams.map(t => ({ t, b: R.simBefore.by[t.rosterId].title, a: R.simAfter.by[t.rosterId].title })).map(x => Object.assign(x, { d: (x.a - x.b) * 100, in: x.t === R.A || x.t === R.B })).sort((x, y) => y.in - x.in || Math.abs(y.d) - Math.abs(x.d));
+  const rows = isSimple() ? all.filter(x => x.in || Math.abs(x.d) >= .5).slice(0, 6) : all, rest = all.length - rows.length;
+  return el('section', el('h2', 'Title odds', el('small', 'the whole league')), rows.map(x => el('div.p-mv', mark(x.t), el('span.p-who', el('b', x.t.name), el('small', pct(x.b, 1) + ' now, ' + pct(x.a, 1) + ' after')), el('span.p-tt', diffB(x.d, 1)))),
+    rest ? el('p.p-mut.p-rest', rest + (rest === 1 ? ' other team barely moves' : ' other teams barely move')) : null);
+}
+/** Starters who lose their place: traded away, or pushed to the bench. */
+function tradeOuts(R) {
+  const outs = (T, was, now, sent) => { const still = new Set(now.starters.filter(s => s.player).map(s => s.player.id)), gone = new Set(sent.map(a => a.id)); return was.starters.filter(s => s.player && !still.has(s.player.id)).map(s => ({ T, p: s.player, gone: gone.has(s.player.id) })); };
+  const list = outs(R.A, R.aBefore, R.aAfter, R.aOut).concat(outs(R.B, R.bBefore, R.bAfter, R.bOut));
+  return list.length ? el('section', el('h2', 'Out of the lineup'), list.map(x => el('div.p-mv', plink(x.p, face(x.p), who(x.p, (x.T.rosterId === S.myRosterId ? 'Yours, ' : x.T.name + ', ') + (x.gone ? 'traded' : 'to the bench'))), el('span.p-pts', fmt(x.p.ppg || 0, 1))))) : null;
+}
+/** The Detailed view's extra: every pick the deal reprices. */
+function tradePicks(R) {
+  const wrap = h('div.grid');
   const moved = (R.shifts || []).filter(x => Math.abs(x.delta) >= 25 || x.moved);
   // picks that change hands, and picks that stay put but are worth something different afterwards
   const traded = moved.filter(x => x.heldBefore !== x.heldAfter), kept = moved.filter(x => x.heldBefore === x.heldAfter);
   const anyPickInDeal = R.aOut.concat(R.bOut).some(a => a.kind === 'pick');
   if (moved.length) {
-    const who = (t) => t ? t.short : '—';
+    const who = (t) => t ? el('span.p-tb', mark(t), el('span', t.name)) : '—';
     const pickTable = (rows, showHolder) => table([
-      { k: 'label', h: 'Pick', sort: r => r.season * 10 + r.round, f: r => h('div.row', { style: { gap: '6px' } }, posPill('PICK'), h('b', r.label)) },
-      { k: 'holder', prio: 2, h: showHolder ? 'Ends up with' : 'Held by', sortable: false, f: r => r.heldBefore && r.heldAfter && r.heldBefore !== r.heldAfter ? h('span', h('span.muted', who(r.heldBefore) + ' → '), h('b', who(r.heldAfter))) : h('span', who(r.heldAfter || r.heldBefore)) },
+      { k: 'label', h: 'Pick', sort: r => r.season * 10 + r.round, f: r => h('div.row', { style: { gap: '6px' } }, h('b', r.label)) },
+      { k: 'holder', prio: 2, h: showHolder ? 'Ends up with' : 'Held by', sortable: false, f: r => r.heldBefore && r.heldAfter && r.heldBefore !== r.heldAfter ? h('span', who(r.heldAfter), h('span.muted.tiny', ' from ' + r.heldBefore.name)) : h('span', who(r.heldAfter || r.heldBefore)) },
       { k: 'slot', h: 'Projected slot', num: true, sort: r => r.after.slot, f: r => r.before.slot === r.after.slot ? h('span.mono', r.round + '.' + String(r.after.slot).padStart(2, '0')) : h('span.mono', h('span.muted', r.round + '.' + String(r.before.slot).padStart(2, '0') + ' → '), h('b', r.round + '.' + String(r.after.slot).padStart(2, '0'))) },
       { k: 'tier', prio: 2, h: 'Tier', sortable: false, f: r => r.before.tier === r.after.tier ? h('span.tag', r.after.tier) : h('span', h('span.tiny.muted', r.before.tier + ' → '), h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, r.after.tier)) },
       { k: 'val', h: 'Value', num: true, sort: r => r.after.value, f: r => h('span.mono', h('span.muted', kfmt(r.before.value) + ' → '), h('b', kfmt(r.after.value))) },
@@ -474,16 +481,6 @@ function tradeResult(R) {
           'Slots assume the usual inverse-standings order, projected from each team\'s roster after the trade, weighted toward where a roster is heading the further out the pick is. '
           + 'The headline balance above uses today\'s market prices for what is actually traded, and leaves this repricing out.'))));
     if (repriceCard) wrap.appendChild(repriceCard);
-  }
-
-  if (R.simAfter) {
-    const rows = S.teams.map(t => ({ t, b: R.simBefore.by[t.rosterId], a: R.simAfter.by[t.rosterId] }))
-      .sort((x, y) => y.a.title - x.a.title);
-    wrap.appendChild(card('League-wide contender shake-up', 'how everyone\'s championship odds move: third parties shift too',
-      divBar(rows.map(r => ({
-        t: r.t, label: r.t.name, v: (r.a.title - r.b.title) * 100, vl: sgn((r.a.title - r.b.title) * 100, 1) + 'pp',
-        tip: `<div class="k">${esc(r.t.name)}</div>Title odds <b>${pct(r.b.title, 1)}</b> → <b>${pct(r.a.title, 1)}</b><br>Playoffs <b>${pct(r.b.playoff, 0)}</b> → <b>${pct(r.a.playoff, 0)}</b>`
-      })), { dec: 1 })));
   }
   return wrap;
 }

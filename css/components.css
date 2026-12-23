@@ -200,11 +200,8 @@ table.tbl th.sortable:hover{color:var(--text-primary)}
 .pips i.on{background:var(--good)}
 .signone{padding:8px 2px}
 
-.tcols{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:10px;align-items:center}
-.tcols .swap{text-align:center;font-size:17px;color:var(--text-muted)}
 @media (max-width:620px){
-  .tcols{grid-template-columns:minmax(0,1fr);gap:8px}
-  .tcols .swap{transform:rotate(90deg);justify-self:center;line-height:1}
+
   .why li{font-size:13px}
 }
 
@@ -250,7 +247,7 @@ table.tbl th.sortable:hover{color:var(--text-primary)}
 .tray{display:flex;flex-direction:column;min-height:270px;background:var(--surface-1);border:1px solid var(--border);border-top:3px solid var(--c);border-radius:var(--r-sm);box-shadow:none}
 .tray-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 18px 9px}
 .tray-t{display:flex;align-items:center;gap:9px;font-size:15px;min-width:0}
-.tray-dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+
 .tray-sum{font-size:24px;font-weight:730;color:var(--c)}
 .tray-items{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;padding:4px 14px 14px;flex:1}
 .dealitem{display:flex;align-items:center;gap:12px;padding:11px 12px 11px 14px;border-radius:var(--r-sm);background:var(--surface-2);animation:rise .28s var(--ease) both}
@@ -368,33 +365,17 @@ table.tbl th.sortable:hover{color:var(--text-primary)}
 .cmpbtn svg{width:15px;height:15px}
 .tray-empty.a{--c:var(--s1);display:grid;width:100%}
 
-/* ---- trade finder results ---- */
 .dealitem.compact{padding:8px 10px 8px 12px;gap:10px}
 .dealitem.compact .face.lg,.dealitem.compact .pickface{width:36px;height:36px;border-radius:var(--r-sm)}
 .dealitem.compact .dealval{font-size:14px}
 @media(max-width:620px){.dealitem.compact .dealmeta{white-space:normal}.dealitem.compact .btn.sm{padding:5px 8px}}
-.tcard{padding:14px 16px;border-radius:var(--r-sm);background:var(--surface-2)}
-.tcard.hyp{border:1px dashed color-mix(in srgb,var(--s7) 60%,transparent);background:color-mix(in srgb,var(--s7) 4%,var(--surface-2))}
-.tc-hd{display:flex;justify-content:space-between;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:12px}
-.tc-who{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+
 .tav-s{width:30px;height:30px;border-radius:var(--r-sm);object-fit:cover;background:var(--surface-3);flex:none}
-.tc-nm{font-size:15px;}
-.tc-act{display:flex;align-items:center;gap:10px}
+
 .balchip{display:inline-flex;align-items:center;gap:7px;padding:3px 11px;border-radius:var(--r-sm);font-size:13px;font-weight:660;background:var(--surface-1);border:1px solid var(--border-strong);color:var(--text-secondary)}
 .balchip i{width:8px;height:8px;border-radius:50%}
-.tmini{--c:var(--s1);background:var(--surface-1);border:1px solid var(--border);border-top:3px solid var(--c);border-radius:var(--r-sm);padding:10px 10px 10px;min-width:0}
-.tmini.b{--c:var(--s2)}
-.tmini-hd{display:flex;align-items:center;gap:8px;padding:0 4px 8px;font-size:13px}
-.tmini-hd .tray-dot{width:9px;height:9px}
-.tmini-sum{margin-left:auto;font-weight:730;font-size:16px;color:var(--c)}
-.tmini-items{display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
-.tcard .tcols{align-items:start}
 
 .tav-s.sm{width:24px;height:24px;border-radius:var(--r-sm)}
-.tmini-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tmini-lbl{font-size:11px;font-weight:720;color:var(--text-muted);padding:0 4px 5px}
-.tmini.won{box-shadow:inset 0 3px 0 var(--good)}
-.thist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
 
 /* ---- hypothetical editor ---- */
 .hypdest{font-size:13px;padding:3px 6px;flex:none;max-width:118px;min-height:30px;border-radius:var(--r-sm)}
@@ -549,13 +530,6 @@ table.tbl th.sortable:hover{color:var(--text-primary)}
   .hypkpi.big .val{font-size:26px}
 }
 
-/* ---- trade finder: what each side gains or loses ---- */
-.tc-deltas{display:flex;justify-content:space-between;align-items:baseline;gap:6px 24px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid var(--border)}
-.tc-eff{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;min-width:0}
-.tc-eff.r{justify-content:flex-end;text-align:right;margin-left:auto}
-.tc-eff-who{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:760px){ .tc-deltas{display:grid} .tc-eff.r{justify-content:flex-start;text-align:left;margin-left:0} .tc-eff-who{flex-basis:100%;max-width:none} }
-
 /* ---- simulator: "how it works" popup ---- */
 .simctl .siminfo{flex:none;margin-left:auto;align-self:center}
 .siminfo .ic svg{width:15px;height:15px}
@@ -602,24 +576,6 @@ body.imodal-open{overflow:hidden}
   .si-tr span:last-child{grid-column:2;font-size:13px;color:var(--text-muted)}
 }
 @media (prefers-reduced-motion:reduce){.imodal,.imodal-back{animation:none}}
-
-/* lineups after a trade: one column per team, slot by slot */
-.lucmps{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
-.lucmp{border-top:3px solid var(--c);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface-2);min-width:0}
-.lucmp.a{--c:var(--s1)}
-.lucmp.b{--c:var(--s2)}
-.lucmp-hd{display:flex;align-items:center;gap:6px;padding-bottom:8px;margin-bottom:4px;border-bottom:1px solid var(--border)}
-.lurows{display:grid;gap:3px}
-/* a new face in the lineup: a ring in the side's colour, so it reads over any tier tint */
-.lurow{padding-inline:6px}
-
-.lurow.chg{background:var(--soft);border-radius:var(--r-sm);border-bottom-color:transparent}
-.lumain{min-width:0;display:grid}
-.lunew{flex:none;margin-left:auto;border-color:transparent;background:var(--c);color:#fff}
-.lunew.bench{background:var(--surface-3);border-color:var(--border);color:var(--text-secondary)}
-.luout{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;padding-top:9px;border-top:1px solid var(--border)}
-.luoutp{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 4px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface-1);font-size:13.5px;opacity:.85}
-.luoutp:not(:has(.face,.mring)){padding-left:6px}
 
 /* a free agent the week's projection assumes is picked up to fill a hole */
 .fatag{flex:none;border-color:color-mix(in srgb,var(--s4) 70%,transparent);color:color-mix(in srgb,var(--s4) 75%,var(--text-primary));background:color-mix(in srgb,var(--s4) 12%,var(--surface-1))}
@@ -701,8 +657,6 @@ body.imodal-open{overflow:hidden}
 .sstat.fail{color:var(--bad-text);border-color:var(--critical)}
 .sstat.loading{color:var(--text-muted)}
 .sstat.off,.sstat.idle{color:var(--text-muted);border-style:dashed}
-@media (max-width:620px){
-}
 
 /* ---- start / sit options: float over the page instead of pushing the lineup down ---- */
 .ssdrawer-back{position:fixed;inset:0;z-index:90;background:rgba(5,7,12,.5);animation:fade .18s ease both}

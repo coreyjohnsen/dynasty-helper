@@ -47,10 +47,35 @@ test('a trade shows what changes for both teams as soon as both sides have somet
   const r = await pg.evaluate(() => {
     const [a, b] = [S.teamById[S.myRosterId], S.teams.find(t => t.rosterId !== S.myRosterId)];
     Object.assign(TradeUI, { a: a.rosterId, b: b.rosterId, aOut: [assetsOf(a)[0]], bOut: [assetsOf(b)[0]], result: null }); go('trade');
-    const want = tradeEval(a, b, TradeUI.aOut, TradeUI.bOut, 0), row = document.querySelector('.p-ch tbody tr').innerText;
-    return [want.aBefore.now, want.aAfter.now, want.bAfter.now].every(v => row.includes(fmt(v, 1)));
+    const want = tradeEval(a, b, TradeUI.aOut, TradeUI.bOut, 0), row = document.querySelector('.p-tc').innerText;
+    // the lists to add from stay above what the deal does, so adding a player never means scrolling past it
+    const above = document.querySelector('.p-lists').getBoundingClientRect().bottom <= document.querySelector('#tresult').getBoundingClientRect().top;
+    return above && [want.aBefore.now, want.aAfter.now, want.bBefore.now, want.bAfter.now].every(v => row.includes(fmt(v, 1)));
   });
   assert.ok(r);
+});
+test('past trades show what each side got, whatever was in the deal', async () => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const pg = await open({ viewport }); await load(pg);
+    const r = await pg.evaluate(async () => {
+      const P = (t, i) => S.teamById[t].players[i].id, tx = (i, o) => Object.assign({ type: 'trade', status: 'complete', transaction_id: 't' + i, created: Date.now() - i * 864e5, _week: 3 }, o);
+      const swap = (i, a, b) => tx(i, { roster_ids: [a, b], adds: { [P(a, i)]: b, [P(b, i)]: a }, drops: { [P(a, i)]: a, [P(b, i)]: b } });
+      S.transactions = [
+        tx(1, { roster_ids: [1, 2, 3], adds: { [P(1, 0)]: 2, [P(2, 0)]: 3, [P(3, 0)]: 1 }, drops: { [P(1, 0)]: 1, [P(2, 0)]: 2, [P(3, 0)]: 3 } }),
+        tx(2, { roster_ids: [1, 2], waiver_budget: [{ sender: 1, receiver: 2, amount: 20 }], adds: { [P(2, 1)]: 1 }, drops: { [P(2, 1)]: 2 } }),
+        tx(3, { roster_ids: [2, 99], adds: { [P(1, 1)]: 2 }, drops: { [P(1, 1)]: 99 }, draft_picks: [{ season: '2027', round: 1, roster_id: 1, owner_id: 99, previous_owner_id: 2 }] }),
+        ...[4, 5, 6, 7, 8, 9, 10].map(i => swap(i, 4, 5))];
+      S._trades = null; go('trades'); await new Promise(r => setTimeout(r, 100));
+      const cards = () => [...document.querySelectorAll('.p-dl')], first = cards()[0], got = parseTrades()[0].sides.map(s => s.got[0].name);
+      const out = { first: [...first.querySelectorAll('.p-dl-b>section')].map((s, i) => s.innerText.includes(got[i]) && s.querySelectorAll('li').length === 1), faab: cards()[1].innerText.includes('$20 FAAB'), gone: cards()[2].innerText.includes('A former team'),
+        shown: cards().length, spill: document.documentElement.scrollWidth - innerWidth, grades: cards().every(c => c.querySelectorAll('.p-gr').length === c.querySelectorAll('.p-dl-t').length) };
+      [...document.querySelectorAll('main button, button')].find(b => /^Show 2 more$/.test(b.textContent)).click(); out.all = cards().length;
+      [...document.querySelectorAll('.p-chips button')].find(b => b.textContent.includes(S.teamById[3].name)).click(); out.one = cards().length;
+      return out;
+    });
+    assert.deepEqual(r, { first: [true, true, true], faab: true, gone: true, shown: 8, spill: 0, grades: true, all: 10, one: 1 });
+    assert.deepEqual(pg.errs, []);
+  }
 });
 test('the charts keep their lettering in shape when the page is wide', async () => {
   const pg = await open(); await load(pg);

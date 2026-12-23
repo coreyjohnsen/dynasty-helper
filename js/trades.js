@@ -1,5 +1,9 @@
 "use strict";
 /* ================= 12. TRADE HISTORY ================= */
+const TRADES_N = 8;
+const TradesUI = { team: null, limit: TRADES_N };
+/** A letter grade: green for an A, red for a D or an F. */
+function gradeBox(g) { return el('span.p-gr' + (/^A/.test(g) ? '.p-ga' : /^[DF]/.test(g) ? '.p-gd' : ''), { title: 'Grade ' + g }, g); }
 function viewTrades() {
   const wrap = h('div.grid');
   const { list, trades } = traderStats();
@@ -9,64 +13,21 @@ function viewTrades() {
     h('div.tiny', { style: { marginTop: '6px', maxWidth: '520px', margin: '6px auto 0' } },
       'If the league has run before, earlier trades live under the previous season\'s league and are not loaded here.')));
   if (!trades.length && !hyp.length) return wrap.appendChild(empty()), wrap;
-  // ---- every trade ----
-  const assetChip = (a, dim) => h('div.asset', { style: { cursor: 'default', opacity: dim ? .75 : 1 } },
-    a.kind === 'faab' ? h('span.pill.pos-NA', 'FAAB') : posPill(a.pos),
-    a.kind === 'player' && a.ref ? pname(a.ref, { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } })
-      : h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, a.name),
-    a.kind === 'pick' && a.slotLabel ? h('span.tiny.muted', { style: { flex: 'none' } }, 'proj ' + a.slotLabel) : null,
-    a.value ? h('span.v', kfmt(Math.round(a.value))) : null);
-
-  const gradeChip = (g) => {
-    const good = /^A/.test(g), bad = /^[DF]/.test(g);
-    return h('span.tag', {
-      style: {
-        fontWeight: 700, fontSize: '12px', padding: '2px 8px',
-        borderColor: good ? 'var(--good)' : bad ? 'var(--critical)' : 'var(--border-strong)',
-        color: good ? 'var(--good-text)' : bad ? 'var(--bad-text)' : 'var(--text-secondary)'
-      }
-    }, g);
+  const fit = s => s.needFit > .35 ? ['strong', 1] : s.needFit > .1 ? ['good', 1] : s.needFit < -.35 ? ['poor', -1] : s.needFit < -.1 ? ['weak', -1] : ['neutral', 0];
+  const tradeCard = tr => {
+    const w = tr.winner, by = w ? Math.round(Math.abs(w.net)) : 0;
+    return dealCard({
+      cls: tr.hyp ? '.p-hyp' : '',
+      head: [tr.hyp ? h('span.tag', 'What if') : null, h('b', tr.hyp ? 'Not a real trade' : tr.when ? tr.when.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Date unknown'), tr.week ? el('span.p-mut', 'week ' + tr.week) : null,
+        el('span.p-dl-w', w ? [el('b', w.team ? w.team.name : 'A former team'), by >= 50 ? ' came out ' + kfmt(by) + ' ahead' : ' came out ahead'] : 'Too close to call'),
+        tr.hyp ? h('button.btn.sm', { onclick: () => { hypUndo(tr.hypId); render(); } }, 'Undo') : null],
+      sides: tr.sides.map(s => { const [word, way] = fit(s); return { team: s.team, label: 'got', items: s.got, total: s.gotValue, corner: gradeBox(s.grade), foot: [el('span', 'Value ', diffB(Math.round(s.net), 0)), el('span', 'Fits their needs ', el('b.p-d' + (way > 0 ? '.p-up' : way < 0 ? '.p-dn' : ''), word))] }; })
+    });
   };
-
-  // a trade asset is priced at `value`; the shared card reads `dv`
-  const asAsset = (a) => Object.assign({}, a, { dv: a.value || 0 });
-  const sideTray = (tr, s, ix) => {
-    const which = ix % 2 ? 'b' : 'a', T = s.team;
-    return h('div.tmini.' + which + (tr.winner === s ? '.won' : ''),
-      h('div.tmini-hd',
-        T && T.avatar ? h('img.tav-s.sm', { src: T.avatar, alt: '', onerror: e => e.target.style.visibility = 'hidden' }) : h('span.tray-dot'),
-        h('b.tmini-nm', T ? T.name : 'roster ' + s.rosterId),
-        tr.winner === s ? h('span.tag', { style: { borderColor: 'var(--good)', color: 'var(--good-text)' } }, 'won') : null,
-        h('span', { style: { marginLeft: 'auto' } }, gradeChip(s.grade))),
-      h('div.tmini-lbl', 'Received · ' + kfmt(Math.round(s.gotValue))),
-      // the Default view shows each asset as a card; the Detailed view keeps the compact rows and chips
-      h('div.tmini-items', s.got.length ? s.got.map(a => dealItem(asAsset(a), { compact: true, back: 'trades', value: a.value ? kfmt(Math.round(a.value)) : '—' })) : h('span.tiny.muted', 'nothing')),
-      h('div.tmini-lbl', { style: { marginTop: '10px' } }, 'Gave up · ' + kfmt(Math.round(s.sentValue))),
-      isSimple()
-        ? h('div.tmini-items.gave', s.sent.length ? s.sent.map(a => dealItem(asAsset(a), { compact: true, back: 'trades', value: a.value ? kfmt(Math.round(a.value)) : '—' })) : h('span.tiny.muted', 'nothing'))
-        : h('div', { style: { display: 'grid', gap: '4px' } }, s.sent.length ? s.sent.map(a => assetChip(a, true)) : h('span.tiny.muted', 'nothing')),
-      h('div.row', { style: { gap: '12px', borderTop: '1px solid var(--border)', paddingTop: '8px', marginTop: '10px' } },
-        h('span.tiny.sec', 'Value ', deltaTag(s.net, 0)),
-        h('span.tiny.sec', 'Need fit ', h('b', { class: s.needFit > 0.1 ? 'up' : s.needFit < -0.1 ? 'down' : 'flat' },
-          s.needFit > 0.35 ? 'strong' : s.needFit > 0.1 ? 'good' : s.needFit < -0.35 ? 'poor' : s.needFit < -0.1 ? 'weak' : 'neutral'))));
-  };
-  const tradeCard = tr => h('div.tcard' + (tr.hyp ? '.hyp' : ''),
-    h('div.tc-hd',
-      h('div.row', { style: { gap: '8px' } },
-        tr.hyp ? h('span.hyp-badge', 'HYPOTHETICAL') : null,
-        h('b', tr.hyp ? (tr.when ? 'processed ' + tr.when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'processed')
-          : tr.when ? tr.when.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'date unknown'),
-        tr.week ? h('span.tag', 'week ' + tr.week) : null),
-      h('div.row', { style: { gap: '10px' } },
-        tr.winner
-          ? h('span.tiny', h('b', tr.winner.team ? tr.winner.team.name : '?'), ' comes out ahead')
-          : h('span.tiny.muted', 'too close to call'),
-        tr.hyp ? h('button.btn.sm', { onclick: () => { hypUndo(tr.hypId); render(); } }, 'Undo') : null)),
-    (() => { const box = h('div.thist', tr.sides.map((s, ix) => sideTray(tr, s, ix))), [a, b] = tr.sides; return a && b && a.team && b.team ? setPair(box, a.team, b.team) : box; })());
 
   // what you have tried as hypotheticals, kept apart from the record and out of every figure below
-  if (hyp.length) wrap.appendChild(card('Hypothetical trades', hyp.length + ' tried across the site, newest first · not real, and not counted in any figure on this page',
-    h('div', { style: { display: 'grid', gap: '10px' } }, hyp.map(tradeCard)),
+  if (hyp.length) wrap.appendChild(card('Your What If trades', 'Not real, and not counted in anything below.',
+    el('div.p-dls', hyp.map(tradeCard)),
     h('button.btn.sm', { onclick: () => { S.view = 'hypo'; render(); window.scrollTo(0, 0); } }, 'Manage')));
   if (!trades.length) return wrap.appendChild(empty()), wrap;
   const graded = list.filter(x => x.n > 0);
@@ -74,32 +35,37 @@ function viewTrades() {
   const busiest = graded.slice().sort((a, b) => b.n - a.n)[0];
   const richest = graded.slice().sort((a, b) => b.net - a.net)[0];
 
-  wrap.appendChild(h('div.grid', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
+  const named = T => T ? el('span.p-tb', mark(T), el('span', T.name)) : '—';
+  wrap.appendChild(h('div.grid.p-tk', { style: { gridTemplateColumns: 'repeat(auto-fit,minmax(min(160px,100%),1fr))' } },
     kpi('Completed trades', String(trades.length), graded.length + ' of ' + S.teams.length + ' managers involved'),
-    kpi('Most active', busiest ? busiest.team.name : '—', busiest ? busiest.n + ' trade' + (busiest.n === 1 ? '' : 's') : ''),
-    kpi('Best trader', best ? best.team.name : '—', best ? 'average grade ' + best.grade : '',
+    busiest && busiest.n > 1 ? kpi('Most active', named(busiest.team), busiest.n + ' trades') : null,
+    kpi('Best trader', named(best && best.team), best ? 'average grade ' + best.grade : '',
       '<div class="k">How this is scored</div>Average of their per-trade grades, which combine the value swing at today\'s prices with how well the pieces fit the roster.'),
-    kpi('Biggest value gain', richest ? richest.team.name : '—', richest ? sgn(Math.round(richest.net), 0) + ' at today\'s prices' : ''),
-    kpi('Assets moved', String(sum(trades.map(t => sum(t.sides.map(s => s.got.length))))), 'players, picks and FAAB')
+    kpi('Biggest value gain', named(richest && richest.team), richest ? sgn(Math.round(richest.net), 0) + ' at today\'s prices' : '')
   ));
 
-  wrap.appendChild(card('A note on grades', null, h('div.tiny.sec',
-    'Every asset is priced at ', h('b', 'today\'s'), ' market, so these grades are hindsight. They say how a trade looks now, not whether it was a good decision when it was made. '
-    + 'A manager who sold a player just before an injury will grade badly here and was still right. Need fit is judged against each roster as it stands now, for the same reason.')));
-
-  wrap.appendChild(card('Every completed trade', trades.length + ' in this league, newest first', h('div', { style: { display: 'grid', gap: '10px' } }, trades.map(tradeCard))));
+  // ---- every trade, or one team's ----
+  if (!graded.some(x => x.team.rosterId === TradesUI.team)) TradesUI.team = null;
+  const mine = TradesUI.team === null ? trades : trades.filter(tr => tr.sides.some(s => s.rosterId === TradesUI.team)), shown = mine.slice(0, TradesUI.limit);
+  const pickTeam = id => { TradesUI.team = id; TradesUI.limit = TRADES_N; render(); };
+  wrap.appendChild(card('Every completed trade', 'Graded at today\'s prices, so this is hindsight: a good call at the time can still grade badly.',
+    el('div', trades.length > 2 ? el('div.p-chips', { role: 'group', 'aria-label': 'Whose trades' }, h('button.chip' + (TradesUI.team === null ? '.on' : ''), { 'aria-pressed': String(TradesUI.team === null), onclick: () => pickTeam(null) }, 'Everyone'),
+      graded.slice().sort((a, b) => b.n - a.n).map(x => h('button.chip' + (TradesUI.team === x.team.rosterId ? '.on' : ''), { 'aria-pressed': String(TradesUI.team === x.team.rosterId), onclick: () => pickTeam(x.team.rosterId) }, mark(x.team), x.team.name, h('span.tiny', String(x.n))))) : null,
+    el('div.p-dls', shown.map(tradeCard)),
+    mine.length > shown.length ? h('div.row', { style: { justifyContent: 'center', marginTop: '28px' } }, h('button.btn', { onclick: () => { TradesUI.limit += TRADES_N; render(); } }, 'Show ' + Math.min(TRADES_N, mine.length - shown.length) + ' more')) : null)));
 
   // ---- manager table ----
-  wrap.appendChild(card('Managers', 'value figures are at today\'s prices', table([
+  const quiet = list.length - graded.length;
+  wrap.appendChild(card('Managers', 'value at today\'s prices' + (quiet ? '; ' + quiet + (quiet === 1 ? ' has' : ' have') + ' not traded yet' : ''), table([
     { k: 'name', h: 'Manager', sort: r => r.team.name, f: r => teamCell(r.team) },
-    { k: 'n', h: 'Trades', num: true, bar: r => r.n / Math.max(...list.map(x => x.n), 1), f: r => r.n },
-    { k: 'grade', h: 'Avg grade', sort: r => r.avgScore === null ? -99 : r.avgScore, f: r => r.grade ? gradeChip(r.grade) : h('span.muted.tiny', '—') },
-    { k: 'net', h: 'Net value', num: true, f: r => r.n ? deltaTag(r.net, 0) : h('span.muted.tiny', '—') },
-    { k: 'record', prio: 2, h: 'Won / lost', sortable: false, f: r => r.n ? h('span.mono', r.wins + ' – ' + r.losses) : '—' },
-    { k: 'flow', prio: 2, h: 'Picks in/out', sortable: false, f: r => r.n ? h('span.mono.tiny', r.picksIn + ' / ' + r.picksOut) : '—' },
+    { k: 'n', h: 'Trades', num: true, f: r => r.n },
+    { k: 'record', prio: 2, h: 'Won / lost', sortable: false, f: r => h('span.mono', r.wins + ' – ' + r.losses) },
+    { k: 'flow', prio: 2, h: 'Picks in/out', sortable: false, f: r => h('span.mono.tiny', r.picksIn + ' / ' + r.picksOut) },
     { k: 'ageIn', prio: 2, h: 'Age acquired', num: true, sort: r => r.ageFlow || 0, f: r => r.ageFlow ? fmt(r.ageFlow, 1) : '—' },
     { k: 'ageOut', prio: 2, h: 'Age sent', num: true, sort: r => r.ageSent || 0, f: r => r.ageSent ? fmt(r.ageSent, 1) : '—' },
-    { k: 'partner', prio: 2, h: 'Trades most with', sortable: false, f: r => r.topPartner && r.topPartner.team ? h('span.tiny', r.topPartner.team.name + ' (' + r.topPartner.n + ')') : h('span.muted.tiny', '—') }
-  ], list, { sortKey: 'n', sortDir: -1 })));
+    { k: 'partner', prio: 2, h: 'Trades most with', sortable: false, f: r => r.topPartner && r.topPartner.team ? h('span.tiny', r.topPartner.team.name + ' (' + r.topPartner.n + ')') : h('span.muted.tiny', '—') },
+    { k: 'net', h: 'Net value', num: true, div: r => r.net / Math.max(...graded.map(x => Math.abs(x.net)), 1), f: r => deltaTag(r.net, 0) },
+    { k: 'grade', h: 'Grade', num: true, sort: r => r.avgScore, f: r => gradeBox(r.grade) }
+  ], graded, { sortKey: 'net', sortDir: -1 })));
   return wrap;
 }

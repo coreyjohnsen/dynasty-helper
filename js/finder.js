@@ -152,7 +152,7 @@ function viewFinder() {
         : `${res.list.length} trades worth proposing`;
       wrap.appendChild(card(title,
         `scanned ${kfmt(res.scanned)} combinations${activeFilters.length ? ' · ' + activeFilters.join(' · ') : ''} · both sides must gain on their own objective`,
-        h('div', { style: { display: 'grid', gap: '9px' } }, res.list.map((r, i) => tradeCardRow(r, T, i)))));
+        el('div.p-dls', res.list.map((r, i) => tradeCardRow(r, T, i)))));
     }
   }
   return wrap;
@@ -688,30 +688,23 @@ function tradeCardRow(r, T, i) {
   };
   const shapeTag = r.give.length > r.get.length ? 'uptier' : r.get.length > r.give.length ? 'downtier' : null;
   const verdict = tradeVerdict(r.fair);
-  const tray = (arr, which, title) => h('div.tmini.' + which,
-    h('div.tmini-hd', h('span.tray-dot'), h('b', title), h('span.tmini-sum.mono', kfmt(Math.round(sum(arr.map(a => a.dv)))))),
-    h('div.tmini-items', arr.map(a => dealItem(a, { compact: true, back: 'finder', extra: angle(a, which === 'a' ? 'give' : 'get') }))));
-  return setPair(h('div.tcard',
-    h('div.tc-hd',
-      h('div.tc-who',
-        h('b.mono.tiny.tc-n', '#' + (i + 1)),
-        teamFace(r.partner, 30),
-        h('b.tc-nm', 'with ' + r.partner.name),
-        r.partner.window ? h('span.tag', r.partner.window) : null,
-        shapeTag ? h('span.tag', { style: { borderColor: 'var(--s1)', color: 'var(--s1)' } }, shapeTag) : null),
-      h('div.tc-act',
-        h('span.balchip', { title: 'Value of each side after counting the best piece in full and each extra player for less' },
-          h('i', { style: { background: verdict[1] } }), pct(r.fair, 0) + ' balance'),
-        h('button.btn.sm', {
-          onclick: () => {
-            TradeUI.a = T.rosterId; TradeUI.b = r.partner.rosterId;
-            TradeUI.aOut = r.give.slice(); TradeUI.bOut = r.get.slice();
-            TradeUI.result = null; TradeUI.sig = null;
-            S.view = 'trade'; render(); window.scrollTo(0, 0);
-            tradeRunAsync();
-          }
-        }, 'Open in calculator'))),
-    h('div.tcols', tray(r.give, 'a', 'You send'), h('div.swap', '⇄'), tray(r.get, 'b', 'You get')),
+  const side = (team, items, label, tag, after, before) => ({ team, name: team === T && T.rosterId === S.myRosterId ? 'You' : null, label, items, total: sum(items.map(a => a.dv)), extra: a => angle(a, tag), foot: effectBits(after, before) });
+  return dealCard({
+    head: [h('b.p-dl-i', String(i + 1)), h('b', 'With ' + r.partner.name),
+      r.partner.window ? h('span.tag', r.partner.window) : null, shapeTag ? h('span.tag', shapeTag) : null,
+      h('span.balchip', { title: 'Value of each side after counting the best piece in full and each extra player for less' },
+        h('i', { style: { background: verdict[1] } }), pct(r.fair, 0) + ' balance'),
+      h('button.btn.sm', {
+        onclick: () => {
+          TradeUI.a = T.rosterId; TradeUI.b = r.partner.rosterId;
+          TradeUI.aOut = r.give.slice(); TradeUI.bOut = r.get.slice();
+          TradeUI.result = null; TradeUI.sig = null;
+          S.view = 'trade'; render(); window.scrollTo(0, 0);
+          tradeRunAsync();
+        }
+      }, 'Open in calculator')],
+    sides: [side(T, r.give, T.rosterId === S.myRosterId ? 'send' : 'sends', 'give', r.myAfter, r.myBase), side(r.partner, r.get, 'sends', 'get', r.theirAfter, r.theirBase)],
+    foot: [
     r.why && r.why.length ? h('div.why', h('div.whyh', 'Why this works'),
       h('ul', r.why.slice(0, 5).map(w => h('li.w-' + w.k, w.t)))) : null,
     r.fa && r.fa.length ? h('div', { style: { marginTop: '10px', borderTop: '1px dashed var(--border)', paddingTop: '8px' } },
@@ -720,17 +713,11 @@ function tradeCardRow(r, T, i) {
       h('div.row', { style: { gap: '8px', flexWrap: 'wrap' } }, r.fa.map((f, ix) =>
         h('div.asset', { style: { cursor: 'default', opacity: ix ? 0.62 : 1 } }, posPill(f.p.pos),
           pname(f.p, { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }),
-          h('span.v', f.gain > 0.05 ? '+' + f.gain.toFixed(1) + ' pts/wk' : kfmt(Math.round(f.p.dv || 0))))))) : null,
-    h('div.tc-deltas',
-      effectRow('You', r.myAfter, r.myBase),
-      effectRow(r.partner.name, r.theirAfter, r.theirBase, true))), T, r.partner);
+          h('span.v', f.gain > 0.05 ? '+' + f.gain.toFixed(1) + ' pts/wk' : kfmt(Math.round(f.p.dv || 0))))))) : null]
+  });
 }
 /** What a deal does to one side: lineup points, future outlook and pick capital, before to after. */
-function effectRow(who, after, before, right) {
-  return h('div.tc-eff' + (right ? '.r' : ''),
-    h('b.tiny.tc-eff-who', who),
-    h('span.tiny.sec', 'Lineup ', deltaTag(after.now - before.now, 1, ' pts/wk')),
-    dynOnly(h('span.tiny.sec', 'Future ', deltaTag(after.future - before.future, 1))),
-    dynOnly(h('span.tiny.sec', 'Pick capital ', deltaTag(after.pickCapital - before.pickCapital, 0))));
+function effectBits(after, before) {
+  return [el('span', 'Now ', diffB(after.now - before.now, 1)), isDynasty() ? el('span', 'In 2-3 years ', diffB(after.future - before.future, 1)) : null, isDynasty() ? el('span', 'Picks ', diffB(after.pickCapital - before.pickCapital, 0)) : null];
 }
 

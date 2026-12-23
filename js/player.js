@@ -99,8 +99,6 @@ function priceFor(p) {
 const PlayerUI = { id: null, back: 'roster', range: 90 };
 /** Where he was drafted: "2023 · Rd 1 · #5", a rookie with no record yet, or undrafted. */
 function draftLine(p) { return p.draft && p.draft.round ? `${p.draft.year}, round ${p.draft.round}, pick ${p.draft.pick}` : p.exp === 0 ? 'Rookie' : p.exp > 0 && p.pos !== 'DEF' ? 'Undrafted' : null; }
-/** One piece of a deal in a list. */
-function dealItem(a, o) { return assetCard(a, Object.assign({ compact: true }, o)); }
 
 function viewPlayer() {
   const out = h('div.pro'), wrap = h('div.grid.p-pad');
