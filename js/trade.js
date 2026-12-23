@@ -49,7 +49,7 @@ function tradeEval(A, B, aOut, bOut, simN) {
       const q = price(pk);
       return Object.assign({}, pk, {
         value: q.value, dv: q.value, slot: q.slot, tier: q.tier, ownerRank: q.rank,
-        slotLabel: pk.round + '.' + String(q.slot).padStart(2, '0')
+        slotLabel: pickSlotLabel(pk.season, pk.round, q)
       });
     });
     const pickCapital = sum(priced.map(p => p.value));

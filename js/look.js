@@ -169,7 +169,7 @@ function manTable(list, o) {
     const T = o.owner ? p._holder || ownerOfPlayer(p.id) : null, pick = p.pos === 'PICK';
     return el('tr' + (T && T.rosterId === S.myRosterId ? '.p-me' : ''), pick ? null : { onclick: () => openMan(p) },
       el('td.p-nm', (pick ? (...k) => el('span.p-pl', ...k) : (...k) => plink(p, ...k))(o.rank ? el('i.p-rk', o.rank === true ? String(i + 1) : p.id && o.rank[p.id] ? String(o.rank[p.id]) : pick ? '' : String(i + 1)) : null, face(p),
-        el('span.p-who', el('b', p.name), el('small', pick ? 'Draft pick' : `${p.pos}${p.posRank || ''}, ${p.team || 'no team'}`, o.tag ? o.tag(p) : null, hurt(p))))),
+        el('span.p-who', el('b', p.name), el('small', pick ? p._note || 'Draft pick' : `${p.pos}${p.posRank || ''}, ${p.team || 'no team'}`, hurt(p), o.tag ? o.tag(p) : null)))),
       worth(p, pick),
       el('td.p-k30', p.trend30 ? diffB(p.trend30, 0) : el('span.p-mut', pick ? '' : '0')), el('td', el('b', pick ? '' : fmt(p.ppg || 0, 1))),
       left ? el('td.p-kw', pick ? '' : onBye(p, wk) ? 'bye' : fmt(pw(p, wk), 1)) : null, played ? el('td.p-gl', pick ? null : logBars(p)) : null, left ? el('td.p-nxh', pick ? null : nextUp(p, 4)) : null,

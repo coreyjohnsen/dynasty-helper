@@ -82,7 +82,7 @@ function viewPlayers() {
       k: 'name', h: 'Player', sort: r => r._pick ? r.pk.label : r.p.name,
       f: r => r._pick
         ? h('div.row.pickrow', { style: { gap: '7px', minWidth: 0 } },
-          h('b', r.pk.season + ' ' + (r.pk.slotLabel || ((ROUND_WORD[r.pk.round] || r.pk.round + 'th')))),
+          h('b', r.pk.season + ' ' + (r.pk.named && r.pk.slotLabel || ((ROUND_WORD[r.pk.round] || r.pk.round + 'th')))),
           r.orig && r.orig.rosterId !== r.holder.rosterId ? h('span.tiny.muted', 'via ' + r.orig.short) : null,
           h('span.tiny.muted', r.pk.tier ? '· ' + r.pk.tier : ''))
         : isNarrow()

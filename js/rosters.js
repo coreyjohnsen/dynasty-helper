@@ -54,7 +54,7 @@ function picksGrid(t) {
   if (!ys.length) return null;
   return el('section', el('h2', 'Draft picks'), el('table.p-pk', el('thead', el('tr', el('th', el('span.sr', 'Season')), rs.map(r => el('th', { scope: 'col' }, ord(r))))), el('tbody', ys.map(y => el('tr', el('th', { scope: 'row' }, String(y)), rs.map(r => {
     const l = t.pickAssets.filter(p => p.season === y && p.round === r), from = l.filter(p => p.origRosterId !== t.rosterId).map(p => (S.teamById[p.origRosterId] || {}).name).filter(Boolean);
-    return el('td' + (l.length ? '' : '.p-no') + (l.length > 1 ? '.p-xx' : ''), { title: l.map(p => p.label).join(', ') || null }, l.length ? el('b', (l.length > 1 ? l.length + '× ' : '') + kfmt(Math.round(sum(l.map(p => p.dv || p.value || 0))))) : 'traded', from.length ? el('small', 'from ' + from.join(', ')) : null);
+    return el('td' + (l.length ? '' : '.p-no') + (l.length > 1 ? '.p-xx' : ''), { title: l.map(p => p.label).join(', ') || null }, l.length ? el('b', (l.length > 1 ? l.length + '× ' : '') + kfmt(Math.round(sum(l.map(p => p.dv || p.value || 0))))) : 'traded', l.length && l[0].named ? el('small', l.map(p => p.slotLabel).sort().join(', ')) : null, from.length ? el('small', 'from ' + from.join(', ')) : null);
   }))))));
 }
 function viewRoster() {

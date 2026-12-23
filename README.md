@@ -430,6 +430,18 @@ on record, from each side's best and worst possible record (a possible tie on re
 are not known, so it never counts as sure). After the regular season every non-playoff slot locks; a
 playoff team locks once its round, and any placement game it plays, is decided.
 
+## Draft pick prices
+
+Every pick in the next rookie draft has its own price (`js/values.js`). FantasyCalc gives one price each for an early,
+a middle and a late pick; the app draws the one smooth curve whose average over each third of the round is that
+price (`slotCurve`). It is steepest at the top, so 1.01 is worth well more than the early price, which also covers the
+picks after it. On 23 December 2026 that put the 2027 1.01 at about 6,300 in superflex, 14th among all players. When
+FantasyCalc lists exact slots, as it does closer to a draft, those prices are used as they are.
+
+Each team holds one slot. After the regular season it is the order above. During the season it is a mix of that order
+and how strong each roster is, with the order counting for more every week; from half way on a pick is called by its
+slot and priced at that slot. Before that, and for later drafts, it is only an "early", "mid" or "late" pick.
+
 ## Draft room
 
 When the draft picked on **Draft Board** is a rookie draft that has not finished (`js/draft-room.js`), the page

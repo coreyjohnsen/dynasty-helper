@@ -9,6 +9,12 @@ const plStep = () => isNarrow() ? 20 : 50, faStep = () => isNarrow() ? 10 : 15;
 const PlayersUI = { sort: 'dv', q: '', sec: 'rank', moreOpen: false, pos: [], picks: true, limit: plStep(), owner: 'all', faPos: [], faLimit: faStep(), market: 'any', window: 'any' };
 const RANK_POS = ['QB', 'RB', 'WR', 'TE'];
 
+/** A draft pick as a row among the players. Once the next draft has an order it is called by its slot, "2027 1.01"; further out
+ *  nobody can call that, so it is only a first or a second, priced on where that team seems to be heading. */
+function pickRow({ pk, dv, holder, orig }) {
+  const kind = pk.settled ? 'Slot is set' : pk.named ? 'Projected slot' : 'Likely ' + String(pk.tier).toLowerCase();
+  return { pos: 'PICK', id: null, name: pk.season + ' ' + (pk.named ? pk.slotLabel : ROUND_WORD[pk.round] || pk.round + 'th'), round: pk.round, dv, _holder: holder, _note: isNarrow() && orig ? (pk.named ? 'from ' : String(pk.tier).toLowerCase() + ', from ') + orig.name : kind + (orig ? ', from ' + orig.name : '') };
+}
 function viewPlayers() {
   const wrap = h('div.grid');
   const ownerOf = {};
@@ -75,7 +81,7 @@ function viewPlayers() {
 
   const wk = S.phase === 'offseason' ? 0 : nextWeek(), key = { trend30: p => p.trend30 || 0, ppg: p => p.ppg || 0, week: p => wk && !onBye(p, wk) ? pw(p, wk) : 0, age: p => -(p.age || 99), fppg: p => p.fppg || 0 }[PlayersUI.sort];
   // sorted by anything but value, the list is players only: a pick has no scoring, age or trend to rank
-  const list = key ? players.slice().sort((a, b) => key(b) - key(a)).slice(0, PlayersUI.limit) : shown.map(r => r._pick ? { pos: 'PICK', id: null, name: r.pk.season + ' ' + (r.pk.slotLabel || ROUND_WORD[r.pk.round] || r.pk.round + 'th'), round: r.pk.round, dv: r.dv, _holder: r.holder } : r.p);
+  const list = key ? players.slice().sort((a, b) => key(b) - key(a)).slice(0, PlayersUI.limit) : shown.map(r => r._pick ? pickRow(r) : r.p);
   if (key) shownPlayers = list.length;
   const order = {}; list.filter(p => p.id).forEach(p => { order[p.id] = key ? null : overall[p.id]; });
   const total = players.length;

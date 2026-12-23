@@ -263,7 +263,7 @@ function parseTrades() {
       if (isDynasty()) {
         try {
           const q = pickPricer(null)({ season, round, origRosterId: +dp.roster_id });
-          value = q.value; slotLabel = round + '.' + String(q.slot).padStart(2, '0');
+          value = q.value; slotLabel = pickSlotLabel(season, round, q);
         } catch (e) { value = pickValue(season, round, 'Mid'); }
       }
       const orig = S.teamById[+dp.roster_id];
@@ -303,7 +303,7 @@ function hypTrades() {
       if (s.isPick) {
         const [season, round, orig] = s.id.split('|').map(Number);
         const q = price ? price({ season, round, origRosterId: orig }) : null;
-        a = { kind: 'pick', id: 'PK|' + s.id, name: s.name, pos: 'PICK', value: q ? q.value : 0, slotLabel: q ? round + '.' + String(q.slot).padStart(2, '0') : null, season, round };
+        a = { kind: 'pick', id: 'PK|' + s.id, name: s.name, pos: 'PICK', value: q ? q.value : 0, slotLabel: q ? pickSlotLabel(season, round, q) : null, season, round };
       } else {
         const p = S.index[s.id] || ensurePlayer(s.id);
         a = { kind: 'player', id: s.id, name: p.name, pos: p.pos, ref: p, value: p.dv || 0 };

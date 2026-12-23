@@ -364,3 +364,5 @@ aside .p-mv .p-pl{flex:1;min-width:0}
   .p-dl-h .p-dl-w{order:1}.p-tc .p-tc-v small{white-space:nowrap}}
 @media(max-width:360px){.p-lu.p-tc{grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr)}.p-tc-n{font-size:13px}.p-tc .p-d,.p-tc:first-child .p-d{font-size:14px}.p-tc .p-l{gap:4px}.p-tc .p-tc-v small{font-size:12px}}
 @media(max-width:1180px){.p-lists .bgrid.fixed{grid-template-columns:minmax(0,1fr)}}
+/* beside a player's name on a phone there is room for the word, not a box round it */
+@media(max-width:760px){.p-mt .p-who .ptags{gap:7px}.p-mt .p-who .sigtag{background:none;border:0;padding:0;font-size:12.5px;line-height:inherit}.p-mt .p-who .p-inj~.ptags{display:none}}
