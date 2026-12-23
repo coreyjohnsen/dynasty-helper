@@ -328,7 +328,7 @@ only a little: on the 6,727 player-weeks with both, their average beat either on
 delivered about three quarters of the projected gap.
 The same data set the weight on recent form: about 7% of the blend helped slightly, 20% made the picks worse.
 
-When Sleeper and ESPN would start different players the spot is a Lean at most. In the same data, leads of two points or
+When Sleeper and ESPN would start different players, counting every option shown for the spot, it is a Lean at most. In the same data, leads of two points or
 more delivered about half of what they promised when the two were split, and all of it when they agreed.
 
 The **top few** are a quarter of the players the league starts at a position, never fewer than 5 or more than 8. They are

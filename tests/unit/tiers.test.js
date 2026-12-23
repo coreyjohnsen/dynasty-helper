@@ -20,6 +20,16 @@ test('two projections that disagree about a player make the call less sure', () 
 test('when the two projections would start different men, the call is a lean at most', () => {
   assert.equal(callTier(.999, false, true), 'lean'); assert.equal(callTier(.9, false, true), 'lean'); assert.equal(callTier(.6, false, true), 'toss');
 });
+test("ESPN's number for a week is this season's, though last season's comes first in what it sends", () => {
+  for (const dir of ['', '../classic/js/']) {
+    const X = require('../support/scripts')(['sim-kernel.js', 'core.js', 'values.js', 'league.js', 'lineup-sim.js', 'lineup.js'].map(f => dir + f), ['S', 'espnParse']);
+    const line = (seasonId, scoringPeriodId, appliedTotal, statSourceId = 1) => ({ seasonId, scoringPeriodId, appliedTotal, statSourceId, statSplitTypeId: 1 });
+    const man = (id, fullName, stats) => ({ id, player: { id, fullName, defaultPositionId: 2, proTeamId: 14, stats } });
+    X.S.season = '2026'; X.S.index = {}; X.S.players = { a: { n: 'Al Back', p: 'RB', t: 'LAR' }, b: { n: 'Bo Back', p: 'RB', t: 'LAR' } };
+    const got = X.espnParse({ players: [man(1, 'Al Back', [line(2025, 16, 6.4), line(2026, 15, 19.5), line(2026, 16, 3, 0), line(2026, 16, 15.9)]), man(2, 'Bo Back', [line(2025, 16, 12)])] }, 16);
+    assert.deepEqual([...got], [['a', 15.9]], dir || 'js');
+  }
+});
 /** Twelve teams starting two backs each: the top six of 24. b1 scores 20 a week, b2 19, and so on. */
 const league = () => {
   S.cfg = { rosterPositions: ['RB', 'RB', 'BN', 'BN'] }; S.teams = Array.from({ length: 12 }, () => ({})); S.index = {}; S.matchups = {}; S.lastWeek = 0;
