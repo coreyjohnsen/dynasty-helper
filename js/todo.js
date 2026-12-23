@@ -78,6 +78,7 @@ function todoCard(me) {
   if (!me || !['regular', 'playoffs'].includes(S.phase)) return null;
   const wk = nextWeek(), rows = [], val = p => onBye(p, wk) ? 0 : pw(p, wk);
   // a hypothetical roster is not the one Sleeper has a lineup for
+  starsLoad(wk);
   const lu = HYP.on ? null : lineupAdvice(me, wk), toLineup = () => { LineupUI.team = me.rosterId; LineupUI.week = wk; goView('lineup'); };
   if (lu && lu.gain >= 0.3 && lu.swaps.length) lu.swaps.slice(0, 3).forEach(s => rows.push(todoRow([s.out ? face(s.out, '.p-off') : null, face(s.in)].filter(Boolean), 'Start ' + shortName(s.in.name),
     s.out ? lastName(s.out.name) + (onBye(s.out, wk) ? ' is on bye' : val(s.out) < .5 && s.out.injury ? (/^[A-Z]+$/.test(s.out.injury) ? ' is on ' + s.out.injury : ' is ' + String(s.out.injury).toLowerCase()) : ' is expected to score ' + fmt(val(s.out), 1)) : `Your ${SLOT_LABEL[s.slot] || s.slot} spot is empty`, '+' + fmt(val(s.in) - (s.out ? val(s.out) : 0), 1), toLineup)));
